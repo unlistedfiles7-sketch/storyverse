@@ -1,3 +1,4 @@
 edge-tts
 pillow
 google-genai
+midiutil

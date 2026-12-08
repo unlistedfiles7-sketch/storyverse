@@ -38,7 +38,7 @@ ROOT = pathlib.Path(__file__).parent
 MUSIC_DIR = ROOT / "assets" / "music"      # optional subfolders: emotional/ hopeful/ uplifting/
 FONT_PATH = os.getenv("STORYVERSE_FONT", str(ROOT / "assets" / "NotoSansDevanagari-Bold.ttf"))
 VOICE = os.getenv("STORYVERSE_VOICE", "ne-NP-HemkalaNeural")   # or ne-NP-SagarNeural
-TEXT_MODEL = os.getenv("STORYVERSE_TEXT_MODEL", "gemini-4-hydrogen")
+TEXT_MODEL = os.getenv("STORYVERSE_TEXT_MODEL", "gemini-3.8-flash")
 BRAND = "Storyverse"
 W, H, FPS = 1080, 1920, 30
 LEAD = 0.25          # silence before each line
@@ -175,7 +175,7 @@ Return ONLY valid JSON (no markdown) with these keys:
     # Retry temporary capacity errors, then try a second supported Gemini model.
     last_error = None
     response = None
-    models_to_try = list(dict.fromkeys([TEXT_MODEL, "gemini-3.5-flash-lite"]))
+    models_to_try = list(dict.fromkeys([TEXT_MODEL, "gemini-3.1-flash-lite"]))
 
     for model_name in models_to_try:
         for attempt in range(3):
@@ -199,6 +199,15 @@ Return ONLY valid JSON (no markdown) with these keys:
                     marker in message for marker in ("503", "unavailable", "high demand", "overloaded", "429")
                 )
                 if not temporary:
+                    model_missing = (
+                        status_code in (400, 404) or
+                        "model not found" in message or
+                        "not_found" in message or
+                        "is not found" in message
+                    )
+                    if model_missing:
+                        print(f"  Model {model_name} is unavailable; trying the next supported model.")
+                        break
                     raise
                 if attempt < 2:
                     delay = 5 * (2 ** attempt)

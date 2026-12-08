@@ -295,6 +295,95 @@ def commons_scene_image(scene, story, index, dest, used, credits):
         print(f"    Commons search unavailable for scene {index+1}: {exc}")
     return False
 
+
+# ------------------------------------------------------------ free public-domain video sourcing
+def archive_scene_video(scene, story, index, dest, credits):
+    """Search Internet Archive for short public-domain/CC0/CC-BY footage. No API key."""
+    visual = re.sub(r"[^a-zA-Z ]", " ", scene.get("visual", "")).lower()
+    stop = {"with","from","that","this","camera","close","wide","shot","light","lighting",
+            "scene","soft","warm","natural","cinematic","angle","slow","over","under"}
+    words = [w for w in re.findall(r"[a-z]{4,}", visual) if w not in stop]
+    words = list(dict.fromkeys(words))[:4]
+    if not words:
+        words = ["Nepal", "village"]
+    clauses = " OR ".join(f'title:"{w}" OR description:"{w}"' for w in words)
+    params = [
+        ("q", f"mediatype:movies AND ({clauses})"),
+        ("fl[]", "identifier"), ("fl[]", "title"), ("fl[]", "licenseurl"),
+        ("fl[]", "description"), ("rows", "12"), ("page", "1"), ("output", "json")
+    ]
+    search_url = "https://archive.org/advancedsearch.php?" + urllib.parse.urlencode(params)
+    headers = {"User-Agent": "StoryverseReelBot/1.0 (personal creative project)"}
+    try:
+        req = urllib.request.Request(search_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=18) as response:
+            docs = json.loads(response.read().decode("utf-8")).get("response", {}).get("docs", [])
+        # Relevance first; never trust a search hit without checking its item-level license.
+        def score(doc):
+            text = (str(doc.get("title", "")) + " " + str(doc.get("description", ""))).lower()
+            return sum(1 for word in words if word in text)
+        docs.sort(key=score, reverse=True)
+        for doc in docs[:5]:
+            identifier = doc.get("identifier")
+            if not identifier:
+                continue
+            try:
+                meta_req = urllib.request.Request(
+                    "https://archive.org/metadata/" + urllib.parse.quote(identifier, safe=""),
+                    headers=headers
+                )
+                with urllib.request.urlopen(meta_req, timeout=18) as response:
+                    item = json.loads(response.read().decode("utf-8"))
+                metadata = item.get("metadata", {})
+                license_url = str(metadata.get("licenseurl") or doc.get("licenseurl") or "")
+                license_lower = license_url.lower()
+                allowed = (
+                    "publicdomain" in license_lower or
+                    "creativecommons.org/licenses/zero" in license_lower or
+                    "creativecommons.org/licenses/by/" in license_lower
+                )
+                if not allowed:
+                    continue
+                files = item.get("files", [])
+                candidates = []
+                for file in files:
+                    name = str(file.get("name", ""))
+                    fmt = str(file.get("format", "")).lower()
+                    size = int(file.get("size", 0) or 0)
+                    ext = pathlib.Path(name).suffix.lower()
+                    if ext in (".mp4", ".m4v", ".webm") and size and size <= 75 * 1024 * 1024:
+                        candidates.append((0 if ext == ".mp4" else 1, -size, name, size, fmt))
+                if not candidates:
+                    continue
+                candidates.sort()
+                _, _, filename, size, fmt = candidates[0]
+                download_url = (
+                    "https://archive.org/download/" +
+                    urllib.parse.quote(identifier, safe="") + "/" +
+                    urllib.parse.quote(filename, safe="")
+                )
+                download_req = urllib.request.Request(download_url, headers=headers)
+                with urllib.request.urlopen(download_req, timeout=45) as response:
+                    raw = response.read(75 * 1024 * 1024 + 1)
+                if len(raw) > 75 * 1024 * 1024 or len(raw) < 100_000:
+                    continue
+                pathlib.Path(dest).write_bytes(raw)
+                credits.append({
+                    "scene": index + 1,
+                    "title": str(metadata.get("title") or doc.get("title") or identifier),
+                    "creator": str(metadata.get("creator") or "Creator not listed"),
+                    "license": license_url,
+                    "source_url": "https://archive.org/details/" + identifier,
+                    "provider": "Internet Archive"
+                })
+                print(f"    public-domain/CC video: {metadata.get('title') or identifier}")
+                return True
+            except Exception as exc:
+                print(f"    archive candidate skipped: {exc}")
+    except Exception as exc:
+        print(f"    Internet Archive search unavailable for scene {index + 1}: {exc}")
+    return False
+
 # ------------------------------------------------------------ free illustrated scene art
 ART_W, ART_H = 720, 1280
 
@@ -511,15 +600,22 @@ def build_reel(story, workdir, out_path, demo):
         cap = wd / f"cap{i}.png"
         caption_png(sc["narration"], cap)
 
-        # Prefer real, openly licensed location photography; draw a bespoke fallback if none is found.
-        bg = wd / f"scene{i}.jpg"
-        found = commons_scene_image(sc, story, i, bg, used_images, visual_credits)
-        if not found:
-            create_scene_art(sc, story, i, bg)
-        if i == 0:
-            Image.open(bg).convert("RGB").save(wd / "poster_bg.png", quality=95)
+        # Try real moving footage first; use licensed stills, then a bespoke illustrated frame.
         out = wd / f"clip{i}.mp4"
-        image_clip(bg, cap, d, out)
+        stock_video = wd / f"stock{i}.mp4"
+        moving_found = archive_scene_video(sc, story, i, stock_video, visual_credits)
+        if moving_found:
+            video_clip(stock_video, cap, d, out)
+            if i == 0:
+                run(["ffmpeg", "-y", "-ss", "1", "-i", out, "-frames:v", "1", wd / "poster_bg.png"])
+        else:
+            bg = wd / f"scene{i}.jpg"
+            still_found = commons_scene_image(sc, story, i, bg, used_images, visual_credits)
+            if not still_found:
+                create_scene_art(sc, story, i, bg)
+            if i == 0:
+                Image.open(bg).convert("RGB").save(wd / "poster_bg.png", quality=95)
+            image_clip(bg, cap, d, out)
         vclips.append(out)
         scene_durations.append(d)
 
@@ -664,7 +760,7 @@ def main():
     (out / "storyverse_manifest.json").write_text(json.dumps({
         "title": story.get("title",""), "music_mood": story.get("music_mood","emotional"),
         "duration_seconds": round(probe_duration(out / "reel.mp4"),2),
-        "visual_credits_file": "visual_credits.json",
+        "visual_credits_file": "visual_credits.json",\n        "visual_sources": sorted(set(x.get("provider", "Wikimedia Commons") for x in json.loads((out / "visual_credits.json").read_text(encoding="utf-8")))) if (out / "visual_credits.json").exists() else [],
         "assets": ["reel.mp4","poster.png","caption.txt","posting_notes.txt","story.json","visual_credits.json"]
     },ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"Done! Files in: {out}")

@@ -769,7 +769,8 @@ def main():
     (out / "storyverse_manifest.json").write_text(json.dumps({
         "title": story.get("title",""), "music_mood": story.get("music_mood","emotional"),
         "duration_seconds": round(probe_duration(out / "reel.mp4"),2),
-        "visual_credits_file": "visual_credits.json",\n        "visual_sources": sorted(set(x.get("provider", "Wikimedia Commons") for x in json.loads((out / "visual_credits.json").read_text(encoding="utf-8")))) if (out / "visual_credits.json").exists() else [],
+        "visual_credits_file": "visual_credits.json",
+        "visual_sources": sorted(set(x.get("provider", "Wikimedia Commons") for x in json.loads((out / "visual_credits.json").read_text(encoding="utf-8")))) if (out / "visual_credits.json").exists() else [],
         "assets": ["reel.mp4","poster.png","caption.txt","posting_notes.txt","story.json","visual_credits.json"]
     },ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"Done! Files in: {out}")

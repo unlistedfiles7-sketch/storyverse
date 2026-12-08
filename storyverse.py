@@ -17,6 +17,10 @@ import asyncio
 import datetime
 import json
 import math
+import urllib.parse
+import urllib.request
+import io
+import html
 import os
 import pathlib
 import random
@@ -33,7 +37,7 @@ ROOT = pathlib.Path(__file__).parent
 MUSIC_DIR = ROOT / "assets" / "music"      # optional subfolders: emotional/ hopeful/ uplifting/
 FONT_PATH = os.getenv("STORYVERSE_FONT", str(ROOT / "assets" / "NotoSansDevanagari-Bold.ttf"))
 VOICE = os.getenv("STORYVERSE_VOICE", "ne-NP-HemkalaNeural")   # or ne-NP-SagarNeural
-TEXT_MODEL = os.getenv("STORYVERSE_TEXT_MODEL", "gemini-3.5-flash-lite")
+TEXT_MODEL = os.getenv("STORYVERSE_TEXT_MODEL", "gemini-4-hydrogen")
 BRAND = "Storyverse"
 W, H, FPS = 1080, 1920, 30
 LEAD = 0.25          # silence before each line
@@ -153,15 +157,13 @@ Return ONLY valid JSON (no markdown) with keys:
     config = types.GenerateContentConfig(
         response_mime_type="application/json",
         temperature=0.9,
-        max_output_tokens=3000,
+        max_output_tokens=4000,
     )
 
     # Retry temporary capacity errors, then try a second supported Gemini model.
     last_error = None
     response = None
-    models_to_try = [TEXT_MODEL]
-    if TEXT_MODEL != "gemini-4-hydrogen":
-        models_to_try.append("gemini-4-hydrogen")
+    models_to_try = list(dict.fromkeys([TEXT_MODEL, "gemini-3.5-flash-lite"]))
 
     for model_name in models_to_try:
         for attempt in range(3):
@@ -217,6 +219,62 @@ def make_voice(text, path, demo):
         asyncio.run(_tts(text, path))
 
 
+
+
+# ------------------------------------------------------------ free licensed visual sourcing
+def commons_scene_image(scene, story, index, dest, used, credits):
+    """Find a relevant openly licensed photograph on Wikimedia Commons; no API key."""
+    visual = re.sub(r"[^a-zA-Z0-9 ]", " ", scene.get("visual", ""))
+    visual = re.sub(r"\s+", " ", visual).strip()
+    query = (visual[:115] + " Nepal").strip()
+    params = {
+        "action": "query", "generator": "search", "gsrsearch": query,
+        "gsrnamespace": 6, "gsrlimit": 15, "prop": "imageinfo",
+        "iiprop": "url|extmetadata", "iiurlwidth": 1600, "format": "json"
+    }
+    url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={"User-Agent":"StoryverseReelBot/1.0 (personal creative project)"})
+    try:
+        with urllib.request.urlopen(req, timeout=18) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        pages = list(payload.get("query", {}).get("pages", {}).values())
+        pages.sort(key=lambda p: (p.get("imageinfo", [{}])[0].get("width",0) < 900))
+        for page in pages:
+            info = (page.get("imageinfo") or [{}])[0]
+            image_url = info.get("thumburl") or info.get("url")
+            if not image_url or image_url in used:
+                continue
+            if info.get("width",0) < 700 or info.get("height",0) < 500:
+                continue
+            if not image_url.lower().split("?")[0].endswith((".jpg",".jpeg",".png",".webp")):
+                continue
+            try:
+                image_req=urllib.request.Request(image_url,headers={"User-Agent":"StoryverseReelBot/1.0"})
+                with urllib.request.urlopen(image_req,timeout=22) as image_response:
+                    raw=image_response.read()
+                im=Image.open(io.BytesIO(raw)).convert("RGB")
+                if im.width < 500 or im.height < 350:
+                    continue
+                im.save(dest,quality=94)
+                used.add(image_url)
+                meta=info.get("extmetadata",{})
+                def meta_value(key):
+                    return html.unescape(re.sub("<[^>]+>","",meta.get(key,{}).get("value",""))).strip()
+                credits.append({
+                    "scene": index+1,
+                    "title": page.get("title","Untitled").replace("File:",""),
+                    "creator": meta_value("Artist") or "Creator not listed",
+                    "license": meta_value("LicenseShortName") or "See source page",
+                    "license_url": meta_value("LicenseUrl"),
+                    "source_url": "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(page.get("title","").replace(" ","_")),
+                })
+                print(f"    licensed photo: {page.get('title','')}")
+                return True
+            except Exception:
+                continue
+    except Exception as exc:
+        print(f"    Commons search unavailable for scene {index+1}: {exc}")
+    return False
 
 # ------------------------------------------------------------ free illustrated scene art
 ART_W, ART_H = 720, 1280
@@ -328,26 +386,47 @@ def create_scene_art(scene, story, index, dest):
     return dest
 
 def create_original_music(path, duration, mood="emotional"):
-    """Create an original ambient soundtrack locally; no external track or paid API."""
-    sr=22050; total=max(8.0,float(duration))
-    chords={
-      "hopeful":[(130.81,164.81,196.00),(146.83,174.61,220.00),(164.81,196.00,246.94)],
-      "uplifting":[(146.83,185.00,220.00),(164.81,196.00,246.94),(174.61,220.00,261.63)],
-      "emotional":[(110.00,130.81,164.81),(98.00,123.47,146.83),(110.00,138.59,164.81)]}
-    progression=chords.get(mood,chords["emotional"])
-    with wave.open(str(path),"wb") as wf:
-        wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(sr)
-        block=4096; end=int(total*sr)
-        for start in range(0,end,block):
-            frames=[]
-            for n in range(start,min(start+block,end)):
-                t=n/sr; chord=progression[min(2,int(t/max(1,total/3)))]
-                fade=min(1.0,t/1.8,max(0.0,(total-t)/2.0))
-                pad=sum(math.sin(2*math.pi*f*t+.12*math.sin(2*math.pi*.08*t)) for f in chord)/3
-                shimmer=.18*math.sin(2*math.pi*chord[1]*2*t)
-                value=int(max(-1,min(1,(pad*.10+shimmer*.025)*fade))*32767)
-                frames.append(struct.pack("<hh",value,value))
-            wf.writeframesraw(b"".join(frames))
+    """Compose an original multi-instrument score with a free General MIDI soundfont."""
+    from midiutil import MIDIFile
+    total=max(8.0,float(duration))
+    tempo=76 if mood=="uplifting" else 68
+    progressions={
+      "emotional":[[57,60,64],[53,57,60],[55,59,62],[52,55,59]],
+      "hopeful":[[60,64,67],[57,60,64],[62,65,69],[55,59,62]],
+      "uplifting":[[60,64,67],[65,69,72],[57,60,64],[67,71,74]]
+    }
+    chords=progressions.get(mood,progressions["emotional"])
+    midi=MIDIFile(3)
+    for track,name,program,vol in [(0,"Warm piano",0,88),(1,"Soft strings",48,54),(2,"Airy flute",73,35)]:
+        midi.addTrackName(track,0,name)
+        midi.addProgramChange(track,track,0,program)
+    midi.addTempo(0,0,tempo)
+    beat=60.0/tempo
+    bars=int(math.ceil(total/(beat*4)))+1
+    for bar in range(bars):
+        chord=chords[bar%len(chords)]
+        start=bar*4
+        # sustained string bed
+        for note in chord:
+            midi.addNote(1,1,note+12,start,3.85,42)
+        # gentle broken-chord piano pattern
+        pattern=[chord[0]+12,chord[1]+12,chord[2]+12,chord[1]+12,
+                 chord[0]+24,chord[1]+12,chord[2]+12,chord[1]+12]
+        for j,note in enumerate(pattern):
+            midi.addNote(0,0,note,start+j*.5,.42,58 if j%2==0 else 43)
+        # occasional high melodic response, never busy under speech
+        if bar%2==1:
+            midi.addNote(2,2,chord[2]+24,start+2.2,1.0,25)
+            midi.addNote(2,2,chord[1]+24,start+3.1,.7,22)
+    midi.writeFile(open(path,"wb"))
+    soundfont="/usr/share/sounds/sf2/FluidR3_GM.sf2"
+    if not pathlib.Path(soundfont).exists():
+        soundfont="/usr/share/sounds/sf2/default-GM.sf2"
+    run(["fluidsynth","-ni",soundfont,path,"-F",str(path)+".wav","-r","44100","-g","0.55"])
+    run(["ffmpeg","-y","-i",str(path)+".wav","-t",total,"-af","afade=t=in:d=1.5,afade=t=out:st="+str(max(0,total-2.0))+":d=2.0","-ac","2","-ar","44100",str(path)+".mix.wav"])
+    pathlib.Path(str(path)+".wav").replace(pathlib.Path(str(path)+".rendered.wav"))
+    pathlib.Path(str(path)+".mix.wav").replace(path)
+    pathlib.Path(str(path)+".rendered.wav").unlink(missing_ok=True)
 
 # ------------------------------------------------------------ video clips (illustrated)
 
@@ -389,6 +468,7 @@ def build_reel(story, workdir, out_path, demo):
     wd = pathlib.Path(workdir)
     scenes = story["scenes"]
     vclips, aclips, firstframes = [], [], []
+    used_images, visual_credits, scene_durations = set(), [], []
 
     for i, sc in enumerate(scenes):
         print(f"  scene {i + 1}/{len(scenes)}")
@@ -411,14 +491,17 @@ def build_reel(story, workdir, out_path, demo):
         cap = wd / f"cap{i}.png"
         caption_png(sc["narration"], cap)
 
-        # Free, story-specific illustrated frame: no paid video API.
+        # Prefer real, openly licensed location photography; draw a bespoke fallback if none is found.
         bg = wd / f"scene{i}.jpg"
-        create_scene_art(sc, story, i, bg)
-        if i == 1:
+        found = commons_scene_image(sc, story, i, bg, used_images, visual_credits)
+        if not found:
+            create_scene_art(sc, story, i, bg)
+        if i == 0:
             Image.open(bg).convert("RGB").save(wd / "poster_bg.png", quality=95)
         out = wd / f"clip{i}.mp4"
         image_clip(bg, cap, d, out)
         vclips.append(out)
+        scene_durations.append(d)
 
     # silent outro on the last frame: music rises
     last_png = wd / "last.png"
@@ -436,15 +519,16 @@ def build_reel(story, workdir, out_path, demo):
     run(["ffmpeg", "-y", "-f", "concat", "-safe", 0, "-i", wd / "v.txt", "-c", "copy", wd / "video.mp4"])
     run(["ffmpeg", "-y", "-f", "concat", "-safe", 0, "-i", wd / "a.txt", "-c", "copy", wd / "voice.wav"])
     total = probe_duration(wd / "video.mp4")
+    (wd / "visual_credits.json").write_text(json.dumps(visual_credits, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    music = pick_music(story.get("music_mood", "emotional"))
-    if music is None:
-        music = wd / "original_ambient.wav"
-        create_original_music(music, total, story.get("music_mood", "emotional"))
+    # Always use an original score, not an unlicensed commercial/trending track.
+    music = wd / "original_score.mid"
+    create_original_music(music, total, story.get("music_mood", "emotional"))
+    music = pathlib.Path(str(music)+".mix.wav") if pathlib.Path(str(music)+".mix.wav").exists() else wd / "original_score.mid.mix.wav"
     if music is not None:
-        print(f"  music: {music.name}")
+        print(f"  original score: {music.name}")
         # voice drives a sidechain compressor: music ducks under speech, rises in silent moments
-        flt = (f"[2:a]volume={MUSIC_VOL}[m];[1:a]asplit=2[v1][v2];"
+        flt = (f"[2:a]volume=0.42[m];[1:a]asplit=2[v1][v2];"
                f"[m][v2]sidechaincompress=threshold=0.02:ratio=14:attack=30:release=700[duck];"
                f"[v1][duck]amix=inputs=2:duration=first:normalize=0,"
                f"afade=t=out:st={max(0, total - 1.5)}:d=1.5[a]")

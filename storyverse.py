@@ -427,6 +427,7 @@ def create_original_music(path, duration, mood="emotional"):
     pathlib.Path(str(path)+".wav").replace(pathlib.Path(str(path)+".rendered.wav"))
     pathlib.Path(str(path)+".mix.wav").replace(path)
     pathlib.Path(str(path)+".rendered.wav").unlink(missing_ok=True)
+    return pathlib.Path(path)
 
 # ------------------------------------------------------------ video clips (illustrated)
 
@@ -516,15 +517,31 @@ def build_reel(story, workdir, out_path, demo):
 
     (wd / "v.txt").write_text("".join(f"file '{c.name}'\n" for c in vclips))
     (wd / "a.txt").write_text("".join(f"file '{c.name}'\n" for c in aclips))
-    run(["ffmpeg", "-y", "-f", "concat", "-safe", 0, "-i", wd / "v.txt", "-c", "copy", wd / "video.mp4"])
+    # Smooth crossfades instead of six abrupt slideshow cuts.
+    xfade_inputs=[]
+    for clip in vclips:
+        xfade_inputs.extend(["-i",clip])
+    filters=[]
+    for i in range(len(vclips)):
+        filters.append(f"[{i}:v]settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p[v{i}]")
+    current="v0"
+    elapsed=scene_durations[0]
+    fade=0.32
+    for i in range(1,len(vclips)):
+        next_label=f"vx{i}"
+        offset=max(0.05,elapsed-fade)
+        filters.append(f"[{current}][v{i}]xfade=transition=fade:duration={fade}:offset={offset:.3f}[{next_label}]")
+        current=next_label
+        elapsed += (OUTRO_SECS if i==len(vclips)-1 else scene_durations[i])-fade
+    run(["ffmpeg","-y",*xfade_inputs,"-filter_complex",";".join(filters),
+         "-map",f"[{current}]","-an","-r",FPS,"-c:v","libx264","-preset","veryfast","-crf","20",
+         "-pix_fmt","yuv420p",wd/"video.mp4"])
     run(["ffmpeg", "-y", "-f", "concat", "-safe", 0, "-i", wd / "a.txt", "-c", "copy", wd / "voice.wav"])
     total = probe_duration(wd / "video.mp4")
-    (wd / "visual_credits.json").write_text(json.dumps(visual_credits, ensure_ascii=False, indent=2), encoding="utf-8")
+    (pathlib.Path(out_path).parent / "visual_credits.json").write_text(json.dumps(visual_credits, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # Always use an original score, not an unlicensed commercial/trending track.
-    music = wd / "original_score.mid"
-    create_original_music(music, total, story.get("music_mood", "emotional"))
-    music = pathlib.Path(str(music)+".mix.wav") if pathlib.Path(str(music)+".mix.wav").exists() else wd / "original_score.mid.mix.wav"
+    music = create_original_music(wd / "original_score.mid", total, story.get("music_mood", "emotional"))
     if music is not None:
         print(f"  original score: {music.name}")
         # voice drives a sidechain compressor: music ducks under speech, rises in silent moments

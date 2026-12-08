@@ -152,17 +152,54 @@ Return ONLY valid JSON (no markdown) with keys:
 - "hashtags": 8 hashtags including #storyverse"""
 
     client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-    response = client.models.generate_content(
-        model=TEXT_MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0.9,
-            max_output_tokens=3000,
-        ),
+    config = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        temperature=0.9,
+        max_output_tokens=3000,
     )
-    if not response.text:
-        raise RuntimeError("Gemini returned an empty story response.")
+
+    # Retry temporary capacity errors, then try a second supported Gemini model.
+    last_error = None
+    response = None
+    models_to_try = [TEXT_MODEL]
+    if TEXT_MODEL != "gemini-4-hydrogen":
+        models_to_try.append("gemini-4-hydrogen")
+
+    for model_name in models_to_try:
+        for attempt in range(3):
+            try:
+                print(f"  story model: {model_name} (attempt {attempt + 1}/3)")
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=config,
+                )
+                if response.text:
+                    break
+                raise RuntimeError(f"Gemini model {model_name} returned an empty response.")
+            except Exception as exc:
+                last_error = exc
+                status_code = getattr(exc, "code", None)
+                if status_code is None:
+                    status_code = getattr(exc, "status_code", None)
+                message = str(exc).lower()
+                temporary = status_code in (429, 500, 502, 503, 504) or any(
+                    marker in message for marker in ("503", "unavailable", "high demand", "overloaded", "429")
+                )
+                if not temporary:
+                    raise
+                if attempt < 2:
+                    delay = 5 * (2 ** attempt)
+                    print(f"  Gemini temporarily unavailable; retrying in {delay}s: {exc}")
+                    time.sleep(delay)
+                else:
+                    print(f"  {model_name} still unavailable after retries.")
+        if response is not None and response.text:
+            break
+        response = None
+
+    if response is None or not response.text:
+        raise RuntimeError(f"All Gemini story models failed after retries: {last_error}")
     story = json.loads(response.text)
     if len(story.get("scenes", [])) != 6:
         raise ValueError("Gemini story must contain exactly 6 scenes.")

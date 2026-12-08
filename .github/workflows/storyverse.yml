@@ -1,0 +1,51 @@
+# Runs the Storyverse generator in the cloud (no computer needed).
+# Put this file in your GitHub repo at:  .github/workflows/storyverse.yml
+name: Storyverse reel
+
+on:
+  workflow_dispatch:
+    inputs:
+      theme:
+        description: "Story theme (leave empty for random)"
+        required: false
+        default: ""
+  # Turn on a daily run later by removing the # from the next 2 lines (time is UTC; 13:15 UTC = 7:00 PM Nepal):
+  # schedule:
+  #   - cron: "15 13 * * *"
+
+jobs:
+  make-reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg and Nepali font
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+          echo "STORYVERSE_FONT=$(fc-match -f '%{file}' 'Noto Sans Devanagari:bold')" >> $GITHUB_ENV
+
+      - name: Install Python packages
+        run: pip install -r requirements.txt
+
+      - name: Make reel and poster
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -n "${{ github.event.inputs.theme }}" ]; then
+            python storyverse.py --theme "${{ github.event.inputs.theme }}"
+          else
+            python storyverse.py
+          fi
+
+      - name: Save results (download from the run page)
+        uses: actions/upload-artifact@v4
+        with:
+          name: storyverse-output
+          path: output/

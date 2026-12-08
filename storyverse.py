@@ -654,12 +654,12 @@ def main():
             caption_text += "\n\nVisual credits:\n" + "\n".join(credit_lines)
     (out / "caption.txt").write_text(caption_text, encoding="utf-8")
     (out / "posting_notes.txt").write_text(
-        "POSTING CHECKLIST\\n"
-        "1. Upload reel.mp4 as an Instagram Reel.\\n"
-        "2. Paste caption.txt.\\n"
-        "3. Use poster.png as the cover.\\n"
-        "4. The original instrumental is already mixed into reel.mp4.\\n"
-        "5. Instagram's licensed Music-library track cannot be attached by the standard publishing API; add a licensed track in Instagram if desired.\\n",
+        "POSTING CHECKLIST\n"
+        "1. Upload reel.mp4 as an Instagram Reel.\n"
+        "2. Paste caption.txt.\n"
+        "3. Use poster.png as the cover.\n"
+        "4. The original instrumental is already mixed into reel.mp4.\n"
+        "5. Instagram's licensed Music-library track cannot be attached by the standard publishing API; add a licensed track in Instagram if desired.\n",
         encoding="utf-8")
     (out / "storyverse_manifest.json").write_text(json.dumps({
         "title": story.get("title",""), "music_mood": story.get("music_mood","emotional"),

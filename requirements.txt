@@ -1,4 +1,3 @@
-anthropic
 edge-tts
 pillow
 google-genai

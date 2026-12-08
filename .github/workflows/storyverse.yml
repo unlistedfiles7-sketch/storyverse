@@ -36,7 +36,6 @@ jobs:
 
       - name: Make reel and poster
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ -n "${{ github.event.inputs.theme }}" ]; then

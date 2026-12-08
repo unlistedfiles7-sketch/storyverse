@@ -2,7 +2,7 @@
 """
 Storyverse v2: cinematic Nepali story reel + poster, with Veo (Gemini API) video scenes.
 
-Pipeline: Claude writes story + scene prompts -> Veo makes one 9:16 clip per scene
+Pipeline: Gemini writes story + scene prompts -> Veo makes one 9:16 clip per scene
           -> Nepali voiceover (edge-tts) -> captions -> mood-matched music, auto-ducked
           -> reel.mp4 + poster.png + caption.txt
 
@@ -10,7 +10,7 @@ Usage:
     python storyverse.py                         # random theme
     python storyverse.py --theme "a father's sacrifice"
     python storyverse.py --demo                  # offline test, no API keys, fake clips/voice
-Keys (environment variables): ANTHROPIC_API_KEY, GEMINI_API_KEY
+Key (environment variable): GEMINI_API_KEY
 """
 import argparse
 import asyncio
@@ -30,7 +30,7 @@ ROOT = pathlib.Path(__file__).parent
 MUSIC_DIR = ROOT / "assets" / "music"      # optional subfolders: emotional/ hopeful/ uplifting/
 FONT_PATH = os.getenv("STORYVERSE_FONT", str(ROOT / "assets" / "NotoSansDevanagari-Bold.ttf"))
 VOICE = os.getenv("STORYVERSE_VOICE", "ne-NP-HemkalaNeural")   # or ne-NP-SagarNeural
-CLAUDE_MODEL = os.getenv("STORYVERSE_MODEL", "claude-sonnet-5-5")
+TEXT_MODEL = os.getenv("STORYVERSE_TEXT_MODEL", "gemini-2.5-flash")
 VEO_MODEL = os.getenv("STORYVERSE_VEO_MODEL", "veo-3.1-generate-preview")
 VEO_RES = os.getenv("STORYVERSE_VEO_RES", "720p")
 BRAND = "Storyverse"
@@ -132,9 +132,11 @@ def caption_png(text, path, size=64, center_y=0.74):
     img.save(path)
 
 
-# ------------------------------------------------------------ story (Claude)
+# ------------------------------------------------------------ story (Gemini)
 def generate_story(theme):
-    import anthropic
+    from google import genai
+    from google.genai import types
+
     prompt = f"""Create a short emotional story for an Instagram reel, narrated in simple natural NEPALI (Devanagari).
 Theme: {theme}
 
@@ -148,10 +150,23 @@ Return ONLY valid JSON (no markdown) with keys:
 - "poster_quote": strongest Nepali line (max 14 words)
 - "caption": Nepali Instagram caption (2-3 lines) ending with a question that invites comments
 - "hashtags": 8 hashtags including #storyverse"""
-    msg = anthropic.Anthropic().messages.create(
-        model=CLAUDE_MODEL, max_tokens=3000, messages=[{"role": "user", "content": prompt}])
-    text = re.sub(r"^```(?:json)?|```$", "", msg.content[0].text.strip(), flags=re.M).strip()
-    return json.loads(text)
+
+    client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+    response = client.models.generate_content(
+        model=TEXT_MODEL,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            temperature=0.9,
+            max_output_tokens=3000,
+        ),
+    )
+    if not response.text:
+        raise RuntimeError("Gemini returned an empty story response.")
+    story = json.loads(response.text)
+    if len(story.get("scenes", [])) != 6:
+        raise ValueError("Gemini story must contain exactly 6 scenes.")
+    return story
 
 
 # ------------------------------------------------------------ voice
@@ -358,7 +373,7 @@ def main():
     args = ap.parse_args()
 
     if not args.demo:
-        for key in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
+        for key in ("GEMINI_API_KEY",):
             if not os.getenv(key):
                 raise SystemExit(f"Missing environment variable: {key}")
 

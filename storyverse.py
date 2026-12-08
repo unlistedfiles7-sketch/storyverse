@@ -14,6 +14,7 @@ Key (environment variable): GEMINI_API_KEY
 """
 import argparse
 import asyncio
+import copy
 import datetime
 import json
 import math
@@ -139,19 +140,30 @@ def generate_story(theme):
     from google import genai
     from google.genai import types
 
-    prompt = f"""Create a short emotional story for an Instagram reel, narrated in simple natural NEPALI (Devanagari).
+    prompt = f"""You are a leading Nepali short-film writer and Instagram retention editor.
+Create an original 35-50 second emotional short film for a Nepali audience.
 Theme: {theme}
 
-Return ONLY valid JSON (no markdown) with keys:
-- "title": Nepali title (max 5 words)
-- "character_sheet": ENGLISH description of every recurring character (age, face, hair, clothing, colours) and the village setting. It is pasted into every video prompt so characters look the same in each scene. Be specific.
-- "music_mood": one of "emotional", "hopeful", "uplifting"
-- "scenes": list of exactly 6 objects, each with
-    "narration": 1 short Nepali sentence (max 16 words), the story told in order with an emotional turn and a hopeful ending
-    "visual": ENGLISH, 1-2 sentences: what the camera sees (action, framing, emotion, light). No text, no dialogue.
-- "poster_quote": strongest Nepali line (max 14 words)
-- "caption": Nepali Instagram caption (2-3 lines) ending with a question that invites comments
-- "hashtags": 8 hashtags including #storyverse"""
+STORY RULES:
+- The first spoken line must hook viewers in the first 2 seconds by opening a question, surprise or emotional tension. Never start with "एकादेशमा".
+- Build a clear cause-and-effect arc: setup, pressure, difficult choice, reveal, emotional payoff.
+- Include one believable plot turn near the end. No random miracle and no preachy moral.
+- Ground the story in everyday Nepal. Keep names, ages, clothing and locations consistent.
+- Narration must sound like natural spoken Nepali, not stiff textbook Nepali. Each line max 13 words.
+- Every scene must show a different, specific action and camera composition. Avoid repeating generic mountain shots.
+- Make the final line memorable and emotionally earned.
+- Avoid clichés, exaggerated poverty, fake quotes and melodrama.
+
+Return ONLY valid JSON (no markdown) with these keys:
+- "title": compelling Nepali title, maximum 5 words
+- "character_sheet": concise ENGLISH description of recurring characters and their fixed clothing/appearance
+- "music_mood": exactly one of "emotional", "hopeful", "uplifting"
+- "scenes": exactly 6 objects, each containing:
+    "narration": one short Nepali spoken line, maximum 13 words
+    "visual": 2-3 ENGLISH sentences describing a filmable shot, subject action, camera distance/angle, setting, time and lighting; each scene visually distinct; no text or subtitles
+- "poster_quote": strongest Nepali line, maximum 12 words
+- "caption": natural Nepali Instagram caption in 2-3 short lines, ending with a thoughtful question
+- "hashtags": 6-8 relevant hashtags, including #storyverse"""
 
     client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
     config = types.GenerateContentConfig(
@@ -199,7 +211,14 @@ Return ONLY valid JSON (no markdown) with keys:
         response = None
 
     if response is None or not response.text:
-        raise RuntimeError(f"All Gemini story models failed after retries: {last_error}")
+        print(f"  WARNING: Gemini is unavailable; using the built-in fallback story: {last_error}")
+        fallback = copy.deepcopy(DEMO_STORY)
+        fallback["scenes"] = fallback["scenes"] + [
+            {"narration":"वर्षौँपछि उसले आमाको पुरानो चिठी फेरि पढ्यो।","visual":"Close-up of an adult son opening an old handwritten letter beside a warm window."},
+            {"narration":"त्यो दिन उसले आमालाई कहिल्यै एक्लो नछोड्ने वाचा गर्‍यो।","visual":"The grown son gently holds his mother's hands at the doorway in soft morning light."}
+        ]
+        fallback["caption"] = "कहिलेकाहीँ हाम्रो सबैभन्दा ठूलो सपना कसैको मौन त्यागभित्र लुकेको हुन्छ। तपाईंलाई कसले साथ दिएको छ?"
+        return fallback
     story = json.loads(response.text)
     if len(story.get("scenes", [])) != 6:
         raise ValueError("Gemini story must contain exactly 6 scenes.")
@@ -616,8 +635,27 @@ def main():
         print("3/4 Building poster...")
         build_poster(story, out / "poster.png", bg)
 
-    print("4/4 Saving caption...")
-    (out / "caption.txt").write_text(story["caption"] + "\n\n" + " ".join(story["hashtags"]), encoding="utf-8")
+    print("4/4 Saving publishing package...")
+    caption = story.get("caption", "").strip()
+    hashtags = story.get("hashtags", [])
+    if isinstance(hashtags, str):
+        hashtags = hashtags.split()
+    caption_text = caption + "\\n\\n" + " ".join(str(h) for h in hashtags if str(h).startswith("#"))
+    (out / "caption.txt").write_text(caption_text, encoding="utf-8")
+    (out / "posting_notes.txt").write_text(
+        "POSTING CHECKLIST\\n"
+        "1. Upload reel.mp4 as an Instagram Reel.\\n"
+        "2. Paste caption.txt.\\n"
+        "3. Use poster.png as the cover.\\n"
+        "4. The original instrumental is already mixed into reel.mp4.\\n"
+        "5. Instagram's licensed Music-library track cannot be attached by the standard publishing API; add a licensed track in Instagram if desired.\\n",
+        encoding="utf-8")
+    (out / "storyverse_manifest.json").write_text(json.dumps({
+        "title": story.get("title",""), "music_mood": story.get("music_mood","emotional"),
+        "duration_seconds": round(probe_duration(out / "reel.mp4"),2),
+        "visual_credits_file": "visual_credits.json",
+        "assets": ["reel.mp4","poster.png","caption.txt","posting_notes.txt","story.json","visual_credits.json"]
+    },ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"Done! Files in: {out}")
 
 

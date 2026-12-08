@@ -44,6 +44,7 @@ jobs:
         run: python -m py_compile storyverse.py
 
       - name: Make reel and poster
+        if: github.event_name == 'workflow_dispatch'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |

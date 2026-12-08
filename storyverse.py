@@ -16,6 +16,7 @@ import argparse
 import asyncio
 import datetime
 import json
+import math
 import os
 import pathlib
 import random
@@ -23,6 +24,8 @@ import re
 import subprocess
 import tempfile
 import time
+import wave
+import struct
 
 from PIL import Image, ImageDraw, ImageFont, features
 
@@ -31,8 +34,6 @@ MUSIC_DIR = ROOT / "assets" / "music"      # optional subfolders: emotional/ hop
 FONT_PATH = os.getenv("STORYVERSE_FONT", str(ROOT / "assets" / "NotoSansDevanagari-Bold.ttf"))
 VOICE = os.getenv("STORYVERSE_VOICE", "ne-NP-HemkalaNeural")   # or ne-NP-SagarNeural
 TEXT_MODEL = os.getenv("STORYVERSE_TEXT_MODEL", "gemini-3.5-flash-lite")
-VEO_MODEL = os.getenv("STORYVERSE_VEO_MODEL", "veo-3.1-generate-preview")
-VEO_RES = os.getenv("STORYVERSE_VEO_RES", "720p")
 BRAND = "Storyverse"
 W, H, FPS = 1080, 1920, 30
 LEAD = 0.25          # silence before each line
@@ -41,9 +42,6 @@ MIN_SCENE, MAX_SCENE = 4.0, 8.0     # Veo clips are 8 seconds
 OUTRO_SECS = 2.5     # silent outro: music comes up
 MUSIC_VOL = 0.6      # music level when nobody is speaking; sidechain ducks it under the voice
 
-LOOK = ("Cinematic realistic film look, 35mm, warm golden-hour natural light, shallow depth of field, "
-        "gentle camera movement, authentic Nepali hill-village setting, emotional and understated.")
-NEGATIVE = "text, subtitles, captions, watermark, logo, speech, dialogue, distorted faces, extra fingers"
 
 THEMES = [
     "a mother's silent sacrifice so her son can study",
@@ -219,37 +217,139 @@ def make_voice(text, path, demo):
         asyncio.run(_tts(text, path))
 
 
-# ------------------------------------------------------------ video clips (Veo)
-def veo_clip(prompt, dest, retries=2):
-    """Generate one 8s 9:16 clip with Veo via the Gemini API. Returns True on success."""
-    from google import genai
-    from google.genai import types
-    client = genai.Client()  # reads GEMINI_API_KEY
-    for attempt in range(retries + 1):
-        try:
-            try:
-                cfg = types.GenerateVideosConfig(aspect_ratio="9:16", resolution=VEO_RES, negative_prompt=NEGATIVE)
-            except Exception:
-                cfg = None
-            op = client.models.generate_videos(model=VEO_MODEL, prompt=prompt, config=cfg)
-            waited = 0
-            while not op.done:
-                time.sleep(10)
-                waited += 10
-                if waited > 900:
-                    raise TimeoutError("Veo took too long")
-                op = client.operations.get(op)
-            vids = op.response.generated_videos if op.response else None
-            if not vids:
-                raise RuntimeError("no video returned (possibly blocked by safety filters)")
-            client.files.download(file=vids[0].video)
-            vids[0].video.save(str(dest))
-            return True
-        except Exception as e:
-            print(f"    Veo attempt {attempt + 1} failed: {e}")
-            time.sleep(8)
-    return False
 
+# ------------------------------------------------------------ free illustrated scene art
+ART_W, ART_H = 720, 1280
+
+def _lerp(a, b, t):
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+def _person(draw, x, y, scale, clothes, shawl=None, facing=1):
+    head = int(48 * scale)
+    body_w, body_h = int(94 * scale), int(190 * scale)
+    skin = (190, 133, 94, 255)
+    draw.ellipse((x-head//2, y-head-int(105*scale), x+head//2, y-int(105*scale)), fill=skin)
+    draw.pieslice((x-head//2-3, y-head-int(115*scale), x+head//2+3, y-int(80*scale)),
+                  180, 360, fill=(30, 25, 23, 255))
+    draw.rounded_rectangle((x-body_w//2, y-int(100*scale), x+body_w//2, y+body_h),
+                           radius=int(28*scale), fill=clothes)
+    if shawl:
+        draw.polygon([(x-body_w//2, y-int(85*scale)), (x-int(8*scale), y-int(55*scale)),
+                      (x+body_w//2, y+int(85*scale)), (x+int(22*scale), y+int(120*scale))], fill=shawl)
+    draw.line((x-body_w//2+5, y-int(55*scale), x-int(75*scale), y+int(75*scale)),
+              fill=skin, width=max(5, int(17*scale)))
+    draw.line((x+body_w//2-5, y-int(55*scale), x+int(75*scale), y+int(75*scale)),
+              fill=skin, width=max(5, int(17*scale)))
+    eye_x = x + int(10*scale*facing)
+    draw.ellipse((eye_x, y-head-int(82*scale), eye_x+int(5*scale), y-head-int(77*scale)), fill=(35,25,20,255))
+
+def create_scene_art(scene, story, index, dest):
+    """Generate a bespoke, no-cost illustrated Nepali story frame."""
+    import hashlib
+    seed = int(hashlib.sha256((story.get("title","") + str(index)).encode()).hexdigest()[:8], 16)
+    rng = random.Random(seed)
+    w, h = ART_W, ART_H
+    words = (scene.get("visual","") + " " + scene.get("narration","")).lower()
+    night = any(k in words for k in ("night","dark","lamp","रात","दियो","बत्ती"))
+    rain = any(k in words for k in ("rain","वर्षा","पानी","storm"))
+    school = any(k in words for k in ("school","class","study","पढ","विद्यालय","किताब"))
+    city = any(k in words for k in ("city","hospital","doctor","शहर","डाक्टर"))
+    top = (19,31,58) if night else ((74,104,133) if rain else (246,174,111))
+    bottom = (45,54,78) if night else ((130,153,165) if rain else (255,220,164))
+    img = Image.new("RGB",(w,h))
+    pix = img.load()
+    for yy in range(h):
+        c = _lerp(top,bottom,yy/(h-1))
+        for xx in range(w): pix[xx,yy] = c
+    img = img.convert("RGBA")
+    glow = Image.new("RGBA",(w,h),(0,0,0,0))
+    gd = ImageDraw.Draw(glow)
+    sx,sy=int(w*.76),int(h*(.22 if not night else .18))
+    for rad,alpha in [(170,12),(120,18),(76,35)]:
+        gd.ellipse((sx-rad,sy-rad,sx+rad,sy+rad),fill=(255,222,166,alpha))
+    img=Image.alpha_composite(img,glow)
+    d=ImageDraw.Draw(img,"RGBA")
+    d.ellipse((sx-35,sy-35,sx+35,sy+35),fill=(255,231,181,245) if not night else (235,235,216,240))
+    for layer in range(4):
+        base=int(h*(.48+layer*.075)); pts=[(0,h)]
+        for xx in range(-40,w+80,40):
+            peak=base-rng.randint(25,150)*(1 if layer<2 else .55); pts.append((xx,peak))
+        pts.extend([(w,h)])
+        col=[(76,100,111,170),(61,83,83,190),(49,76,66,220),(35,61,52,245)][layer]
+        d.polygon(pts,fill=col)
+    d.polygon([(0,int(h*.70)),(w,int(h*.64)),(w,h),(0,h)],fill=(43,67,52,255))
+    for row in range(4):
+        yy=int(h*(.72+row*.065))
+        d.arc((-100,yy-35,w+80,yy+85),190,350,fill=(166,153,103,105),width=4)
+    d.polygon([(w*.43,h),(w*.55,h),(w*.51,h*.82),(w*.68,h*.68),(w*.60,h*.66),(w*.45,h*.82)],
+              fill=(177,139,96,210))
+    if school:
+        hx,hy,hw,hh=int(w*.08),int(h*.53),int(w*.43),int(h*.24); wall=(205,185,145,255); roof=(105,55,47,255)
+    elif city:
+        hx,hy,hw,hh=int(w*.08),int(h*.48),int(w*.43),int(h*.28); wall=(190,197,191,255); roof=(74,87,96,255)
+    else:
+        hx,hy,hw,hh=int(w*.08),int(h*.55),int(w*.43),int(h*.22); wall=(177,133,91,255); roof=(87,48,42,255)
+    d.rounded_rectangle((hx,hy,hx+hw,hy+hh),radius=8,fill=wall)
+    d.polygon([(hx-25,hy+18),(hx+hw//2,hy-105),(hx+hw+25,hy+18)],fill=roof)
+    d.rectangle((hx+hw*.40,hy+hh*.48,hx+hw*.62,hy+hh),fill=(66,45,37,255))
+    for wx in (hx+int(hw*.16),hx+int(hw*.72)):
+        d.rectangle((wx,hy+int(hh*.28),wx+int(hw*.13),hy+int(hh*.53)),fill=(255,211,137,230) if night else (92,125,132,255))
+        d.line((wx,hy+int(hh*.40),wx+int(hw*.13),hy+int(hh*.40)),fill=(65,48,38,255),width=4)
+    for tx in (int(w*.04),int(w*.91),int(w*.97)):
+        d.rectangle((tx-7,int(h*.60),tx+8,int(h*.84)),fill=(75,48,35,255))
+        for rad in (42,34,28):
+            d.ellipse((tx-rad,int(h*.53)-rad//2,tx+rad,int(h*.65)+rad//2),
+                      fill=(38,78+rng.randint(0,25),55,245))
+    mother_x,child_x=int(w*.68),int(w*.82); ground_y=int(h*.79)
+    if index in (0,1,2):
+        _person(d,mother_x,ground_y,.72,(91,48,68,255),(150,79,75,255))
+        _person(d,child_x,ground_y+25,.58,(38,59,86,255))
+    else:
+        _person(d,mother_x,ground_y,.76,(91,48,68,255),(150,79,75,255))
+        _person(d,child_x,ground_y+8,.72,(226,226,215,255))
+    if night:
+        lx,ly=int(w*.52),int(h*.63)
+        d.ellipse((lx-24,ly-24,lx+24,ly+24),fill=(255,183,79,120))
+        d.ellipse((lx-9,ly-16,lx+9,ly+16),fill=(255,221,139,255))
+    if rain:
+        for _ in range(90):
+            xx=rng.randrange(w); yy=rng.randrange(int(h*.25),h)
+            d.line((xx,yy,xx-8,yy+22),fill=(210,224,231,90),width=2)
+    if school:
+        d.rectangle((int(w*.30),int(h*.63),int(w*.42),int(h*.68)),fill=(239,224,185,255))
+    for _ in range(100):
+        xx=rng.randrange(w); yy=rng.randrange(int(h*.78),h)
+        d.line((xx,yy,xx+rng.randint(-7,7),yy-rng.randint(8,25)),fill=(105,143,91,180),width=2)
+    if night:
+        for _ in range(22):
+            xx=rng.randrange(w); yy=rng.randrange(int(h*.12),int(h*.52))
+            d.ellipse((xx,yy,xx+3,yy+3),fill=(255,229,168,180))
+    img.convert("RGB").save(dest,quality=94)
+    return dest
+
+def create_original_music(path, duration, mood="emotional"):
+    """Create an original ambient soundtrack locally; no external track or paid API."""
+    sr=22050; total=max(8.0,float(duration))
+    chords={
+      "hopeful":[(130.81,164.81,196.00),(146.83,174.61,220.00),(164.81,196.00,246.94)],
+      "uplifting":[(146.83,185.00,220.00),(164.81,196.00,246.94),(174.61,220.00,261.63)],
+      "emotional":[(110.00,130.81,164.81),(98.00,123.47,146.83),(110.00,138.59,164.81)]}
+    progression=chords.get(mood,chords["emotional"])
+    with wave.open(str(path),"wb") as wf:
+        wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(sr)
+        block=4096; end=int(total*sr)
+        for start in range(0,end,block):
+            frames=[]
+            for n in range(start,min(start+block,end)):
+                t=n/sr; chord=progression[min(2,int(t/max(1,total/3)))]
+                fade=min(1.0,t/1.8,max(0.0,(total-t)/2.0))
+                pad=sum(math.sin(2*math.pi*f*t+.12*math.sin(2*math.pi*.08*t)) for f in chord)/3
+                shimmer=.18*math.sin(2*math.pi*chord[1]*2*t)
+                value=int(max(-1,min(1,(pad*.10+shimmer*.025)*fade))*32767)
+                frames.append(struct.pack("<hh",value,value))
+            wf.writeframesraw(b"".join(frames))
+
+# ------------------------------------------------------------ video clips (illustrated)
 
 def fake_clip(dest, idx):
     run(["ffmpeg", "-y", "-f", "lavfi", "-i", f"testsrc2=size=720x1280:rate=24:duration=8",
@@ -311,22 +411,13 @@ def build_reel(story, workdir, out_path, demo):
         cap = wd / f"cap{i}.png"
         caption_png(sc["narration"], cap)
 
-        clip_src = wd / f"veo{i}.mp4"
-        prompt = (f"{LOOK} Characters and setting: {story['character_sheet']} "
-                  f"Scene: {sc['visual']} No speech, no on-screen text.")
-        if demo:
-            fake_clip(clip_src, i)
-            ok = True
-        else:
-            ok = veo_clip(prompt, clip_src)
+        # Free, story-specific illustrated frame: no paid video API.
+        bg = wd / f"scene{i}.jpg"
+        create_scene_art(sc, story, i, bg)
+        if i == 1:
+            Image.open(bg).convert("RGB").save(wd / "poster_bg.png", quality=95)
         out = wd / f"clip{i}.mp4"
-        if ok and clip_src.exists():
-            video_clip(clip_src, cap, d, out)
-        else:
-            print("    using fallback still for this scene")
-            bg = wd / f"bg{i}.jpg"
-            gradient((W, H), *PALETTES[i % len(PALETTES)]).save(bg)
-            image_clip(bg, cap, d, out)
+        image_clip(bg, cap, d, out)
         vclips.append(out)
 
     # silent outro on the last frame: music rises
@@ -347,14 +438,10 @@ def build_reel(story, workdir, out_path, demo):
     total = probe_duration(wd / "video.mp4")
 
     music = pick_music(story.get("music_mood", "emotional"))
-    if demo and not music:
-        music = wd / "music.wav"
-        run(["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=110:duration=20", music])
     if music is None:
-        print("  WARNING: no music found in assets/music/ - reel will have voice only.")
-        run(["ffmpeg", "-y", "-i", wd / "video.mp4", "-i", wd / "voice.wav", "-map", "0:v", "-map", "1:a",
-             "-c:v", "copy", "-c:a", "aac", "-b:a", 192000, "-t", total, "-movflags", "+faststart", out_path])
-    else:
+        music = wd / "original_ambient.wav"
+        create_original_music(music, total, story.get("music_mood", "emotional"))
+    if music is not None:
         print(f"  music: {music.name}")
         # voice drives a sidechain compressor: music ducks under speech, rises in silent moments
         flt = (f"[2:a]volume={MUSIC_VOL}[m];[1:a]asplit=2[v1][v2];"
@@ -375,30 +462,31 @@ def build_reel(story, workdir, out_path, demo):
 def build_poster(story, path, bg_frame=None):
     pw, ph = 1080, 1350
     if bg_frame and pathlib.Path(bg_frame).exists():
-        src = Image.open(bg_frame).convert("RGB")
-        scale = max(pw / src.width, ph / src.height)
-        src = src.resize((int(src.width * scale), int(src.height * scale)))
-        l, t = (src.width - pw) // 2, (src.height - ph) // 2
-        img = src.crop((l, t, l + pw, t + ph))
+        src=Image.open(bg_frame).convert("RGB")
+        scale=max(pw/src.width,ph/src.height)
+        src=src.resize((int(src.width*scale),int(src.height*scale)),Image.Resampling.LANCZOS)
+        left,top_crop=(src.width-pw)//2,(src.height-ph)//2
+        img=src.crop((left,top_crop,left+pw,top_crop+ph)).convert("RGBA")
     else:
-        img = gradient((pw, ph), *random.choice(PALETTES))
-    shade = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shade)
+        img=gradient((pw,ph),(34,48,65),(98,74,67)).convert("RGBA")
+    shade=Image.new("RGBA",(pw,ph),(0,0,0,0)); sd=ImageDraw.Draw(shade)
     for y in range(ph):
-        sd.line([(0, y), (pw, y)], fill=(0, 0, 0, int(70 + 130 * y / ph)))
-    img = Image.alpha_composite(img.convert("RGBA"), shade).convert("RGB")
-    d = ImageDraw.Draw(img)
-    big, mid, small = load_font(80), load_font(56), load_font(40)
-    lines = wrap(d, story["poster_quote"], big, pw - 180)
-    lh = 130
-    top = ph * 0.55 - len(lines) * lh / 2
-    for i, line in enumerate(lines):
-        d.text((pw / 2, top + i * lh), line, font=big, fill="white", anchor="mm")
-    y = top + len(lines) * lh + 20
-    d.line([(pw / 2 - 80, y), (pw / 2 + 80, y)], fill="white", width=4)
-    d.text((pw / 2, y + 65), story["title"], font=mid, fill="white", anchor="mm")
-    d.text((pw / 2, ph - 80), f"— {BRAND} —", font=small, fill="white", anchor="mm")
-    img.save(path)
+        sd.line((0,y,pw,y),fill=(8,15,24,int(18+190*(y/ph)**1.7)))
+    img=Image.alpha_composite(img,shade); d=ImageDraw.Draw(img)
+    small,mid,big=load_font(34),load_font(54),load_font(76)
+    d.rounded_rectangle((70,72,390,142),radius=30,fill=(255,255,255,35),outline=(255,255,255,125),width=2)
+    d.text((230,107),BRAND.upper(),font=small,fill=(255,239,213,255),anchor="mm")
+    lines=wrap(d,story.get("poster_quote",story.get("title","")),big,pw-190)
+    line_h=116; block_h=len(lines)*line_h+100; y0=int(ph*.53-block_h/2)
+    d.rounded_rectangle((52,y0-42,pw-52,y0+block_h),radius=34,fill=(7,13,22,145),outline=(255,255,255,65),width=2)
+    for i,line in enumerate(lines):
+        d.text((pw/2,y0+i*line_h),line,font=big,fill=(255,250,239,255),anchor="mt",
+               stroke_width=1,stroke_fill=(15,20,28,180))
+    y=y0+len(lines)*line_h+25
+    d.rounded_rectangle((pw/2-55,y,pw/2+55,y+6),radius=3,fill=(241,190,119,255))
+    d.text((pw/2,y+68),story.get("title",""),font=mid,fill=(255,231,198,255),anchor="mm")
+    d.text((pw/2,ph-75),"A STORY THAT STAYS WITH YOU",font=small,fill=(255,255,255,210),anchor="mm")
+    img.convert("RGB").save(path,quality=95)
 
 
 # ------------------------------------------------------------ main
@@ -421,7 +509,7 @@ def main():
     story = DEMO_STORY if args.demo else generate_story(args.theme or random.choice(THEMES))
     (out / "story.json").write_text(json.dumps(story, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print("2/4 Building reel (Veo clips take a few minutes)...")
+    print("2/4 Building free illustrated reel...")
     with tempfile.TemporaryDirectory() as tmp:
         bg = build_reel(story, tmp, out / "reel.mp4", args.demo)
         print("3/4 Building poster...")

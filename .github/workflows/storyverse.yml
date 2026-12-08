@@ -28,7 +28,7 @@ jobs:
       - name: Install FFmpeg and Nepali font
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core
+          sudo apt-get install -y ffmpeg fonts-noto-core fluidsynth fluid-soundfont-gm
           echo "STORYVERSE_FONT=$(fc-match -f '%{file}' 'Noto Sans Devanagari:bold')" >> $GITHUB_ENV
 
       - name: Install Python packages
@@ -43,6 +43,13 @@ jobs:
           else
             python storyverse.py
           fi
+
+      - name: Verify deliverables
+        run: |
+          test -s output/*/reel.mp4
+          test -s output/*/poster.png
+          test -s output/*/caption.txt
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 output/*/reel.mp4 | grep -q '1080,1920'
 
       - name: Save results (download from the run page)
         uses: actions/upload-artifact@v4

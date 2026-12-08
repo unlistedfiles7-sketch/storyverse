@@ -3,6 +3,12 @@
 name: Storyverse reel
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "storyverse.py"
+      - "requirements.txt"
+      - ".github/workflows/storyverse.yml"
   workflow_dispatch:
     inputs:
       theme:
@@ -34,7 +40,11 @@ jobs:
       - name: Install Python packages
         run: pip install -r requirements.txt
 
+      - name: Validate Python source
+        run: python -m py_compile storyverse.py
+
       - name: Make reel and poster
+        if: github.event_name == 'workflow_dispatch'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
@@ -45,6 +55,7 @@ jobs:
           fi
 
       - name: Verify deliverables
+        if: github.event_name == 'workflow_dispatch'
         run: |
           test -s output/*/reel.mp4
           test -s output/*/poster.png
@@ -52,6 +63,7 @@ jobs:
           ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 output/*/reel.mp4 | grep -q '1080,1920'
 
       - name: Save results (download from the run page)
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: storyverse-output

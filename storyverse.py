@@ -629,7 +629,7 @@ def main():
     story = DEMO_STORY if args.demo else generate_story(args.theme or random.choice(THEMES))
     (out / "story.json").write_text(json.dumps(story, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print("2/4 Building free illustrated reel...")
+    print("2/4 Building cinematic photo reel with original music...")
     with tempfile.TemporaryDirectory() as tmp:
         bg = build_reel(story, tmp, out / "reel.mp4", args.demo)
         print("3/4 Building poster...")
@@ -640,7 +640,18 @@ def main():
     hashtags = story.get("hashtags", [])
     if isinstance(hashtags, str):
         hashtags = hashtags.split()
-    caption_text = caption + "\\n\\n" + " ".join(str(h) for h in hashtags if str(h).startswith("#"))
+    caption_text = caption + "\n\n" + " ".join(str(h) for h in hashtags if str(h).startswith("#"))
+    credits_path = out / "visual_credits.json"
+    if credits_path.exists():
+        credits = json.loads(credits_path.read_text(encoding="utf-8"))
+        if credits:
+            credit_lines = []
+            for item in credits:
+                credit_lines.append(
+                    f"- Scene {item['scene']}: {item['title']} — {item['creator']} "
+                    f"({item['license']}) {item['source_url']}"
+                )
+            caption_text += "\n\nVisual credits:\n" + "\n".join(credit_lines)
     (out / "caption.txt").write_text(caption_text, encoding="utf-8")
     (out / "posting_notes.txt").write_text(
         "POSTING CHECKLIST\\n"

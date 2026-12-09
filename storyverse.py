@@ -235,6 +235,47 @@ Return ONLY valid JSON (no markdown) with these keys:
 
 
 # ------------------------------------------------------------ voice
+def _elevenlabs_tts(text, path):
+    """Generate narration with ElevenLabs when credentials and a voice are configured."""
+    api_key = os.getenv("ELEVENLABS_API_KEY", "").strip()
+    voice_id = os.getenv("ELEVENLABS_VOICE_ID", "").strip()
+    if not api_key or not voice_id:
+        return False
+
+    payload = {
+        "text": text,
+        "model_id": os.getenv("ELEVENLABS_MODEL_ID", "eleven_v4"),
+        "voice_settings": {
+            "stability": 0.45,
+            "similarity_boost": 0.80,
+            "use_speaker_boost": True
+        }
+    }
+    request = urllib.request.Request(
+        "https://api.elevenlabs.io/v1/text-to-speech/"
+        + urllib.parse.quote(voice_id, safe="")
+        + "?output_format=mp3_44100_128",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "xi-api-key": api_key,
+            "Content-Type": "application/json",
+            "Accept": "audio/mpeg",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            audio = response.read()
+        if not audio.startswith(b"ID3") and not audio.startswith(b"\\xff\\xfb"):
+            raise RuntimeError("ElevenLabs returned an unexpected audio format.")
+        pathlib.Path(path).write_bytes(audio)
+        print("  narration: ElevenLabs")
+        return True
+    except Exception as exc:
+        print(f"  ElevenLabs failed; using Edge TTS fallback: {exc}")
+        return False
+
+
 async def _tts(text, path):
     import edge_tts
     await edge_tts.Communicate(text, VOICE, rate="-5%").save(str(path))
@@ -244,8 +285,8 @@ def make_voice(text, path, demo):
     if demo:
         run(["ffmpeg", "-y", "-f", "lavfi", "-i", f"sine=frequency=220:duration={max(1.5, len(text) * 0.07)}", path])
     else:
-        asyncio.run(_tts(text, path))
-
+        if not _elevenlabs_tts(text, path):
+            asyncio.run(_tts(text, path))
 
 
 

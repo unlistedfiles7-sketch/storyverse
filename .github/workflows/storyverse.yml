@@ -47,6 +47,9 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
+          ELEVENLABS_MODEL_ID: eleven_v4
         run: |
           if [ -n "${{ github.event.inputs.theme }}" ]; then
             python storyverse.py --theme "${{ github.event.inputs.theme }}"

@@ -530,13 +530,23 @@ def fake_clip(dest, idx):
          "-f", "lavfi", "-i", "sine=frequency=330:duration=8", "-shortest", "-pix_fmt", "yuv420p", dest])
 
 
-def image_clip(img_path, cap_path, d, out):
-    """Create a slow-zoom vertical clip from a still image."""
+def image_clip(img_path, cap_path, d, out, scene_index=0):
+    """Animate an illustrated still with a gentle scene-specific camera move."""
+    # Alternate slow push-ins, pull-ins and lateral pans so consecutive frames
+    # do not all feel like the same centered Ken Burns zoom.
+    moves = [
+        ("min(zoom+0.00045,1.10)", "(iw-iw/zoom)*0.50", "(ih-ih/zoom)*0.42"),
+        ("min(zoom+0.00035,1.08)", "(iw-iw/zoom)*0.18", "(ih-ih/zoom)*0.50"),
+        ("min(zoom+0.00040,1.09)", "(iw-iw/zoom)*0.78", "(ih-ih/zoom)*0.55"),
+        ("max(1.0,1.10-on*0.00035)", "(iw-iw/zoom)*0.52", "(ih-ih/zoom)*0.30"),
+    ]
+    z, x, y = moves[scene_index % len(moves)]
     run(["ffmpeg", "-y", "-loop", "1", "-framerate", FPS, "-t", d, "-i", img_path, "-i", cap_path,
          "-filter_complex",
          f"[0:v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1188:2112,"
-         f"zoompan=z='min(zoom+0.0005,1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
-         f":d=1:s={W}x{H}:fps={FPS}[bg];[bg][1:v]overlay=0:0,format=yuv420p[v]",
+         f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={W}x{H}:fps={FPS},"
+         f"fade=t=in:st=0:d=0.22,fade=t=out:st=max(0\\,{float(d)-0.22}):d=0.22[bg];"
+         f"[bg][1:v]overlay=0:0,format=yuv420p[v]",
          "-map", "[v]", "-t", d, "-r", FPS, "-c:v", "libx264", "-preset", "veryfast", "-crf", 20, out])
 
 
@@ -631,7 +641,7 @@ def build_reel(story, workdir, out_path, demo):
                 })
             if i == 0:
                 Image.open(bg).convert("RGB").save(wd / "poster_bg.png", quality=95)
-            image_clip(bg, cap, d, out)
+            image_clip(bg, cap, d, out, i)
         vclips.append(out)
         scene_durations.append(d)
 

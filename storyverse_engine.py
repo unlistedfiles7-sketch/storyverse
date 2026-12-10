@@ -184,7 +184,8 @@ def write_karaoke_ass(words: list[dict[str, Any]], path: str | pathlib.Path,
             continue
         chunks = []
         for item in group:
-            duration = max(1, round((item["end"] - item["start"]) * 100))
+            next_start = group[group.index(item) + 1]["start"] if group.index(item) + 1 < len(group) else item["end"]
+            duration = max(1, round((max(item["end"], next_start) - item["start"]) * 100))
             word = item["word"].replace("{", "\\{").replace("}", "\\}")
             chunks.append(f"{{\\kf{duration}}}{word}")
         text = " ".join(chunks)
@@ -193,6 +194,6 @@ def write_karaoke_ass(words: list[dict[str, Any]], path: str | pathlib.Path,
         )
     target = pathlib.Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return target
 

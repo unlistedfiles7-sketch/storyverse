@@ -115,7 +115,7 @@ def _person(d: ImageDraw.ImageDraw, x: int, y: int, scale: float, role: str,
         d.ellipse((x+28*s,y-108*s,x+37*s,y-78*s),fill=(104,174,199,220))
     elif any(k in words for k in ("smile", "happy", "hope", "खुसी", "हाँस")):
         d.arc((x-25*s,y-103*s,x+25*s,y-60*s),5,175,fill=INK,width=max(3,int(5*s)))
-    # Arms: different readable silhouettes for reaching, holding, pointing and resting.
+    # Arms: story actions have distinct silhouettes, not a single generic pose.
     arm_w=max(8,int(18*s))
     if any(k in words for k in ("reach", "open", "hand", "pick", "उठा", "खोल")):
         d.line((x-68*s,y+42*s,x-130*s,y-8*s),fill=skin,width=arm_w)
@@ -126,8 +126,14 @@ def _person(d: ImageDraw.ImageDraw, x: int, y: int, scale: float, role: str,
         d.line((x+68*s,y+42*s,x+135*s,y+20*s),fill=skin,width=arm_w)
         d.line((x+135*s,y+20*s,x+170*s,y-5*s),fill=skin,width=max(5,int(9*s)))
     elif any(k in words for k in ("hold", "read", "letter", "wallet", "bill", "किताब", "चिठी")):
-        d.line((x-68*s,y+42*s,x-80*s,y+115*s),fill=skin,width=arm_w)
-        d.line((x+68*s,y+42*s,x+80*s,y+115*s),fill=skin,width=arm_w)
+        # Bring both hands inward so the prop interaction reads clearly.
+        d.line((x-68*s,y+42*s,x-34*s,y+118*s),fill=skin,width=arm_w)
+        d.line((x+68*s,y+42*s,x+34*s,y+118*s),fill=skin,width=arm_w)
+        d.ellipse((x-47*s,y+104*s,x-24*s,y+127*s),fill=skin,outline=INK,width=2)
+        d.ellipse((x+24*s,y+104*s,x+47*s,y+127*s),fill=skin,outline=INK,width=2)
+    elif any(k in words for k in ("listen", "wait", "sit", "सुन्न", "पर्ख")):
+        d.line((x-68*s,y+42*s,x-118*s,y+95*s),fill=skin,width=arm_w)
+        d.line((x+68*s,y+42*s,x+118*s,y+95*s),fill=skin,width=arm_w)
     else:
         d.line((x-68*s,y+42*s,x-105*s,y+155*s),fill=skin,width=arm_w)
         d.line((x+68*s,y+42*s,x+105*s,y+155*s),fill=skin,width=arm_w)

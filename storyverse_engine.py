@@ -46,11 +46,11 @@ def build_character_bible(story: dict[str, Any]) -> dict[str, Any]:
         "title": title,
         "cast_description": cast,
         "visual_style": {
-            "format": "vertical 9:16 cinematic Nepali short film",
-            "look": "photorealistic cinematic realism; natural human proportions",
+            "format": "vertical 9:16 illustrated Nepali story reel",
+            "look": "hand-inked 2D illustrated story animation; expressive readable characters; warm textured parchment and ink outlines",
             "palette": ["warm amber", "muted teal", "earth brown", "deep navy"],
             "lighting": "motivated natural light; consistent time-of-day within a scene",
-            "camera": "film still composition, shallow depth of field when appropriate",
+            "camera": "alternating object inserts, expressive close-ups, and character two-shots; illustrated depth and clear silhouettes",
             "continuity": [
                 "Preserve each recurring character's face, age, hairstyle and clothing.",
                 "Do not add or remove accessories between adjacent scenes.",

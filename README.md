@@ -88,3 +88,10 @@ This gate is a minimum safety check, not a guarantee of cinematic quality. A hum
 python -m py_compile storyverse.py storyverse_engine.py
 python -m unittest discover -s tests -v
 ```
+
+
+## Illustrated storytelling engine
+
+The default visual mode is now `illustrated`: original 2D ink-and-parchment story frames, consistent recurring character styling, and varied object inserts / character close-ups / two-shots. It deliberately avoids mixing unrelated stock footage into the same story.
+
+Set `STORYVERSE_VISUAL_MODE=footage` only when experimenting with archive footage. The illustrated renderer is original procedural artwork, not a generative image model; it creates a coherent visual language without paid image credits.

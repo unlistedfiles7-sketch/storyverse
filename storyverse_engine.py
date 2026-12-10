@@ -77,7 +77,10 @@ def build_scene_prompt(scene: dict[str, Any], bible: dict[str, Any], index: int)
         f"LIGHTING: {style['lighting']}. CAMERA: {style['camera']}.\n"
         f"CONTINUITY RULES: {' '.join(style['continuity'])}\n"
         f"SCENE {index + 1}: {scene.get('visual', '')}\n"
-        "Show one clear, filmable action. Match the same cast identity exactly."
+        f"SHOT TYPE: {scene.get('shot_type', 'medium')}. ACTION: {scene.get('action', '')}. "
+        f"EMOTION: {scene.get('emotion', '')}. PROP: {scene.get('prop', '')}.\n"
+        "Show one clear, filmable action. Match the same cast identity exactly. "
+        "Keep the composition readable at phone size and leave the lower caption-safe area uncluttered."
     )
 
 

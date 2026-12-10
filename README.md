@@ -69,6 +69,19 @@ This writes `word_timings.json` and a Devanagari-capable `captions.ass` subtitle
 - Whisper is optional and is not installed in the standard workflow because it adds a large model/runtime dependency.
 - The reel workflow is manual-dispatch; daily scheduled publishing is intentionally disabled.
 
+## Publishing quality gate
+
+Every render now includes `quality_report.json`. A successful FFmpeg job only means the file was technically rendered; it does not mean the reel is ready to publish.
+
+The gate blocks publishing when:
+- demo mode uses synthetic test audio;
+- fewer than six scenes were rendered; or
+- fewer than 80% of scenes have credited source visuals.
+
+When blocked, `posting_notes.txt` explicitly says **DO NOT PUBLISH THIS RENDER YET** and lists the reasons. This is intentional: procedural fallback art and synthetic audio must not be mistaken for production output.
+
+This gate is a minimum safety check, not a guarantee of cinematic quality. A human review of the finished MP4 is still required.
+
 ## Tests
 
 ```bash

@@ -40,6 +40,27 @@ Narration and procedural fallback illustrations are cached under `cache/` using 
 
 Nepali text normalization applies Unicode NFC, expands common NPR/Rs currency labels and converts ASCII digits to Devanagari digits. It intentionally does **not** guess Nepali number/date words; for natural spoken narration, write amounts and dates out in the story text.
 
+## Scene Studio: regenerate one scene
+
+After a render, each job folder contains `story.json`. The Scene Studio CLI can regenerate an individual scene without rebuilding the whole reel:
+
+```bash
+python storyverse_studio.py --job output/JOB_TIMESTAMP --scene scene_03 --regenerate image
+python storyverse_studio.py --job output/JOB_TIMESTAMP --scene scene_03 --regenerate voice
+python storyverse_studio.py --job output/JOB_TIMESTAMP --scene scene_03 --regenerate video
+python storyverse_studio.py --job output/JOB_TIMESTAMP --scene scene_03 --regenerate all
+```
+
+Assets are saved in `JOB/scene_assets/scene_03/`. The current image option regenerates the project's procedural illustrated fallback; it is not an AI image-generation call. The video option makes a slow-zoom vertical clip and muxes the selected voice. Use `--demo` with `all` for synthetic test audio.
+
+Optional word-level timing (requires installing local Whisper separately and downloading its model):
+
+```bash
+python storyverse_studio.py --job output/JOB_TIMESTAMP --scene scene_03 --regenerate voice --align
+```
+
+This writes `word_timings.json` and a Devanagari-capable `captions.ass` subtitle file. Whisper timestamps are estimates; review them before publishing. The ASS file is generated separately and is not yet automatically burned into the main reel.
+
 ## Current limitations
 
 - This version does not yet call an AI image or image-to-video provider. LTX/Wan adapters are not wired into the production workflow; no paid generation service is called.

@@ -30,10 +30,19 @@ class StoryverseEngineTests(unittest.TestCase):
     def test_scene_prompt_contains_shared_identity_and_action(self):
         story = {"title": "Test", "character_sheet": "A mother in a maroon shawl."}
         bible = build_character_bible(story)
-        prompt = build_scene_prompt({"visual": "She opens an old letter."}, bible, 0)
+        prompt = build_scene_prompt({
+            "visual": "She opens an old letter.",
+            "shot_type": "close_up",
+            "action": "She reads the letter with a shocked expression.",
+            "emotion": "surprise",
+            "prop": "letter",
+        }, bible, 0)
         self.assertIn(bible["story_id"], prompt)
         self.assertIn("A mother in a maroon shawl.", prompt)
         self.assertIn("She opens an old letter.", prompt)
+        self.assertIn("SHOT TYPE: close_up", prompt)
+        self.assertIn("PROP: letter", prompt)
+        self.assertIn("shocked expression", prompt)
 
     def test_cache_generates_once_and_reuses_asset(self):
         with tempfile.TemporaryDirectory() as directory:

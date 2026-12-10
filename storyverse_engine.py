@@ -146,3 +146,53 @@ def save_json(path: str | pathlib.Path, data: Any) -> pathlib.Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     return target
+
+def write_karaoke_ass(words: list[dict[str, Any]], path: str | pathlib.Path,
+                      font_name: str = "Noto Sans Devanagari") -> pathlib.Path:
+    """Write phrase-level ASS karaoke events from Whisper's estimated word timings."""
+    def ass_time(seconds: float) -> str:
+        centiseconds = max(0, round(float(seconds) * 100))
+        hours, remainder = divmod(centiseconds, 360000)
+        minutes, remainder = divmod(remainder, 6000)
+        whole_seconds, cs = divmod(remainder, 100)
+        return f"{hours}:{minutes:02d}:{whole_seconds:02d}.{cs:02d}"
+
+    clean = [
+        {"word": str(item.get("word", "")).strip(),
+         "start": max(0.0, float(item.get("start", 0.0))),
+         "end": max(0.0, float(item.get("end", 0.0)))}
+        for item in words
+        if str(item.get("word", "")).strip()
+    ]
+    clean = [item for item in clean if item["end"] > item["start"]]
+    lines = [
+        "[Script Info]", "ScriptType: v4.00+", "PlayResX: 1080", "PlayResY: 1920",
+        "ScaledBorderAndShadow: yes", "WrapStyle: 2", "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+        f"Style: Karaoke,{font_name},66,&H00FFFFFF,&H0000D7FF,&H00101010,&H96000000,-1,0,0,0,100,100,0,0,1,4,1,2,90,90,330,1",
+        "", "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    ]
+    # Five-word phrases keep lines readable on a phone while retaining word-level timing.
+    for offset in range(0, len(clean), 5):
+        group = clean[offset:offset + 5]
+        if not group:
+            continue
+        start, end = group[0]["start"], group[-1]["end"]
+        if end <= start:
+            continue
+        chunks = []
+        for item in group:
+            duration = max(1, round((item["end"] - item["start"]) * 100))
+            word = item["word"].replace("{", "\\{").replace("}", "\\}")
+            chunks.append(f"{{\\kf{duration}}}{word}")
+        text = " ".join(chunks)
+        lines.append(
+            f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Karaoke,,0,0,0,,{{\\an2}}{text}"
+        )
+    target = pathlib.Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+    return target
+

@@ -553,9 +553,9 @@ def image_clip(img_path, cap_path, d, out, scene_index=0):
          "-filter_complex",
          f"[0:v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1188:2112,"
          f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={W}x{H}:fps={FPS},"
-         f"fade=t=in:st=0:d=0.22,fade=t=out:st=max(0\\,{float(d)-0.22}):d=0.22[bg];"
+         f"fade=t=in:st=0:d=0.22,fade=t=out:st={max(0.0, float(d)-0.22):.3f}:d=0.22[bg];"
          f"[1:v]format=rgba,fade=t=in:st=0:d=0.16:alpha=1,"
-         f"fade=t=out:st=max(0\\,{float(d)-0.18}):d=0.18:alpha=1[caption];"
+         f"fade=t=out:st={max(0.0, float(d)-0.18):.3f}:d=0.18:alpha=1[caption];"
          f"[bg][caption]overlay=0:0:shortest=1,format=yuv420p[v]",
          "-map", "[v]", "-t", d, "-r", FPS, "-c:v", "libx264", "-preset", "veryfast", "-crf", 20, out])
 

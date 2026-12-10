@@ -851,6 +851,31 @@ def main():
         "visual_sources": sorted(set(x.get("provider", "Wikimedia Commons") for x in json.loads((out / "visual_credits.json").read_text(encoding="utf-8")))) if (out / "visual_credits.json").exists() else [],
         "assets": ["reel.mp4","poster.png","caption.txt","posting_notes.txt","story.json","visual_bible.json","visual_credits.json"]
     },ensure_ascii=False,indent=2),encoding="utf-8")
+    # A successful FFmpeg render is not proof of publishable creative quality.
+    from storyverse_quality import evaluate_quality
+    visual_credits = json.loads(credits_path.read_text(encoding="utf-8")) if credits_path.exists() else []
+    voice_provider = ("synthetic_demo" if args.demo else
+                      "ElevenLabs" if os.getenv("ELEVENLABS_API_KEY") and os.getenv("ELEVENLABS_VOICE_ID")
+                      else f"Edge TTS ({VOICE})")
+    quality = evaluate_quality(len(story.get("scenes", [])), visual_credits, args.demo, voice_provider)
+    save_json(out / "quality_report.json", quality)
+    manifest_path = out / "storyverse_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["quality_report_file"] = "quality_report.json"
+    manifest["quality_gate"] = quality
+    manifest["assets"].append("quality_report.json")
+    save_json(manifest_path, manifest)
+    if not quality["ready_for_publishing"]:
+        reasons = "\\n".join(f"- {reason}" for reason in quality["blocking_reasons"])
+        (out / "posting_notes.txt").write_text(
+            "DO NOT PUBLISH THIS RENDER YET.\\n"
+            "Technical rendering succeeded, but the production-quality gate failed:\\n"
+            + reasons + "\\nReview and fix the blockers before publishing.\\n",
+            encoding="utf-8",
+        )
+    print("  production gate: " + ("READY" if quality["ready_for_publishing"] else "NOT READY"))
+    for reason in quality["blocking_reasons"]:
+        print("   - " + reason)
     print(f"Done! Files in: {out}")
 
 

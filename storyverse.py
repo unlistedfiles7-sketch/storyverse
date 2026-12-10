@@ -159,6 +159,10 @@ STORY RULES:
 - Ground the story in everyday Nepal. Keep names, ages, clothing and locations consistent.
 - Narration must sound like natural spoken Nepali, not stiff textbook Nepali. Each line max 13 words.
 - Every scene must show a different, specific action and camera composition. Avoid repeating generic mountain shots.
+- Plan the visuals as a sequence of illustrated storyboard panels, not unrelated stock-photo prompts.
+- Use recurring characters in recognizable clothing; every scene must identify who is visible and what they physically do.
+- Vary shot_type across the six scenes: wide, medium, close_up, insert, over_shoulder, reaction. Do not repeat a shot type consecutively.
+- Use prop names from simple everyday objects (letter, wallet, bill, phone, book, cup, gift, sewing).
 - Make the final line memorable and emotionally earned.
 - Avoid clichés, exaggerated poverty, fake quotes and melodrama.
 
@@ -168,7 +172,10 @@ Return ONLY valid JSON (no markdown) with these keys:
 - "music_mood": exactly one of "emotional", "hopeful", "uplifting"
 - "scenes": exactly 6 objects, each containing:
     "narration": one short Nepali spoken line, maximum 13 words
-    "visual": 2-3 ENGLISH sentences describing a filmable shot, subject action, camera distance/angle, setting, time and lighting; each scene visually distinct; no text or subtitles
+    "shot_type": one of wide, medium, close_up, insert, over_shoulder, reaction
+    "action": concise ENGLISH description of the visible physical action and character emotion
+    "prop": one everyday object relevant to the scene
+    "visual": 2-3 ENGLISH sentences describing the setting, composition, lighting and character placement; no text or subtitles
 - "poster_quote": strongest Nepali line, maximum 12 words
 - "caption": natural Nepali Instagram caption in 2-3 short lines, ending with a thoughtful question
 - "hashtags": 6-8 relevant hashtags, including #storyverse"""

@@ -7,6 +7,8 @@ on:
     branches: [main]
     paths:
       - "storyverse.py"
+      - "storyverse_engine.py"
+      - "tests/**"
       - "requirements.txt"
       - ".github/workflows/storyverse.yml"
   workflow_dispatch:
@@ -30,7 +32,7 @@ jobs:
       - name: Restore narration cache
         uses: actions/cache@v4
         with:
-          path: cache/voice
+          path: cache/
           key: ${{ runner.os }}-storyverse-voice-v1-${{ github.run_id }}
           restore-keys: |
             ${{ runner.os }}-storyverse-voice-v1-

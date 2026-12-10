@@ -203,13 +203,20 @@ def render_scene(scene: dict, story: dict, index: int, destination: str | Path) 
         d.ellipse((455,70,650,265),fill=(255,206,116,65))
     # Camera composition follows the beat and changes throughout the story.
     beat = str(scene.get("action", scene.get("emotion", ""))).lower()
-    if any(k in text for k in ("close-up", "closeup", "detail", "wallet", "bill", "letter", "phone", "चिठी", "बटुवा")):
+    shot_name = str(scene.get("shot_type", "")).lower()
+    shot_map = {"insert": 0, "close_up": 1, "reaction": 1, "over_shoulder": 2, "wide": 2, "medium": 0}
+    if shot_name in shot_map:
+        shot = shot_map[shot_name]
+    elif any(k in text for k in ("close-up", "closeup", "detail", "wallet", "bill", "letter", "phone", "चिठी", "बटुवा")):
         shot = 1 if index % 2 else 0
     elif any(k in beat for k in ("reaction", "surprise", "twist", "reveal", "shock")):
         shot = 1
     else:
         shot = index % 3
-    if any(k in text for k in ("wallet","bill","letter","paper","phone","mobile","book","किताब","चिठी","बटुवा","ऋण","रु.")):
+    prop_hint = str(scene.get("prop", "")).lower().strip()
+    if prop_hint in {"wallet","purse","bill","letter","paper","document","phone","mobile","book","notebook","schoolbook","cup","tea","glass","needle","sewing","thread","cloth","gift","parcel","bag"}:
+        prop = prop_hint
+    elif any(k in text for k in ("wallet","bill","letter","paper","phone","mobile","book","किताब","चिठी","बटुवा","ऋण","रु.")):
         prop = ("wallet" if any(k in text for k in ("wallet","बटुवा")) else
                 "bill" if any(k in text for k in ("bill","credit","emi","ऋण","रु.")) else
                 "letter" if any(k in text for k in ("letter","चिठी")) else

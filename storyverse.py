@@ -634,6 +634,8 @@ def build_reel(story, workdir, out_path, demo):
                 art_key = stable_cache_key(
                     "illustrated-story-v1", story.get("visual_bible", {}).get("story_id"),
                     i, sc.get("visual", ""), sc.get("narration", ""),
+                    sc.get("shot_type", ""), sc.get("action", ""),
+                    sc.get("emotion", ""), sc.get("prop", ""),
                 )
                 cached_art = cache_path(ROOT / "cache", "illustrations", art_key, ".jpg")
                 cached_generate(cached_art, lambda target: create_scene_art(sc, story, i, target))

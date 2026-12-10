@@ -473,7 +473,8 @@ def _person(draw, x, y, scale, clothes, shawl=None, facing=1):
 def create_scene_art(scene, story, index, dest):
     """Generate a bespoke, no-cost illustrated Nepali story frame."""
     import hashlib
-    seed = int(hashlib.sha256((story.get("title","") + str(index)).encode()).hexdigest()[:8], 16)
+    seed_material = "|".join((story.get("visual_bible", {}).get("story_id", story.get("title", "")), str(index), scene.get("visual", ""), scene.get("narration", "")))
+    seed = int(hashlib.sha256(seed_material.encode("utf-8")).hexdigest()[:8], 16)
     rng = random.Random(seed)
     w, h = ART_W, ART_H
     words = (scene.get("visual","") + " " + scene.get("narration","")).lower()

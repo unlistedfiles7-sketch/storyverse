@@ -271,11 +271,17 @@ def _elevenlabs_tts(text, path):
     try:
         with urllib.request.urlopen(request, timeout=90) as response:
             audio = response.read()
-        if not audio.startswith(b"ID3") and not audio.startswith(b"\\xff\\xfb"):
+        is_mpeg_frame = len(audio) > 1 and audio[0] == 0xFF and (audio[1] & 0xE0) == 0xE0
+        if not audio.startswith(b"ID3") and not is_mpeg_frame:
             raise RuntimeError("ElevenLabs returned an unexpected audio format.")
         pathlib.Path(path).write_bytes(audio)
         print("  narration: ElevenLabs")
         return True
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise RuntimeError("ElevenLabs authentication/permission failed. Check ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID.") from exc
+        print(f"  ElevenLabs failed; using Edge TTS fallback: {exc}")
+        return False
     except Exception as exc:
         print(f"  ElevenLabs failed; using Edge TTS fallback: {exc}")
         return False
@@ -677,7 +683,13 @@ def build_reel(story, workdir, out_path, demo):
             bg = wd / f"scene{i}.jpg"
             still_found = commons_scene_image(sc, story, i, bg, used_images, visual_credits)
             if not still_found:
-                create_scene_art(sc, story, i, bg)
+                art_key = stable_cache_key(
+                    "illustration", story.get("visual_bible", {}).get("story_id"),
+                    i, sc.get("visual", ""), sc.get("narration", ""),
+                )
+                cached_art = cache_path(ROOT / "cache", "illustrations", art_key, ".jpg")
+                cached_generate(cached_art, lambda target: create_scene_art(sc, story, i, target))
+                bg.write_bytes(cached_art.read_bytes())
             if i == 0:
                 Image.open(bg).convert("RGB").save(wd / "poster_bg.png", quality=95)
             image_clip(bg, cap, d, out)

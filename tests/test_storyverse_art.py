@@ -1,0 +1,40 @@
+import tempfile
+import unittest
+from pathlib import Path
+from PIL import Image
+from storyverse_art import render_scene
+
+
+class StoryverseArtTests(unittest.TestCase):
+    def test_renderer_creates_vertical_illustrated_frame(self):
+        story = {
+            "title": "पुरानो चिठी",
+            "character_sheet": "A mother in a maroon shawl and her son in a navy sweater.",
+            "visual_bible": {"story_id": "stable-test-cast"},
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "scene.jpg"
+            render_scene({
+                "visual": "Mother opens an old letter beside a warm lamp.",
+                "narration": "आमाले पुरानो चिठी खोलिन्।",
+            }, story, 0, target)
+            self.assertTrue(target.is_file())
+            with Image.open(target) as image:
+                self.assertEqual(image.size, (720, 1280))
+                self.assertEqual(image.mode, "RGB")
+
+    def test_different_scene_beats_produce_distinct_frames(self):
+        story = {
+            "title": "The shop",
+            "character_sheet": "An old shopkeeper with a white cap and beard.",
+            "visual_bible": {"story_id": "shop-cast"},
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            first, second = Path(directory) / "one.jpg", Path(directory) / "two.jpg"
+            render_scene({"visual":"Close-up of a wallet on a counter.","narration":"उसले बटुवा खोल्यो।"},story,0,first)
+            render_scene({"visual":"The shopkeeper reads a large bill.","narration":"बिल देखेर ऊ चकित भयो।"},story,1,second)
+            self.assertNotEqual(first.read_bytes(), second.read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -34,6 +34,11 @@ import struct
 
 from PIL import Image, ImageDraw, ImageFont, features
 
+from storyverse_engine import (
+    build_character_bible, build_scene_prompt, normalize_nepali_text,
+    stable_cache_key, cache_path, cached_generate, save_json,
+)
+
 ROOT = pathlib.Path(__file__).parent
 MUSIC_DIR = ROOT / "assets" / "music"      # optional subfolders: emotional/ hopeful/ uplifting/
 FONT_PATH = os.getenv("STORYVERSE_FONT", str(ROOT / "assets" / "NotoSansDevanagari-Bold.ttf"))
@@ -632,7 +637,17 @@ def build_reel(story, workdir, out_path, demo):
     for i, sc in enumerate(scenes):
         print(f"  scene {i + 1}/{len(scenes)}")
         mp3 = wd / f"v{i}.mp3"
-        make_voice(sc["narration"], mp3, demo)
+        narration = normalize_nepali_text(sc["narration"])
+        sc["narration"] = narration
+        voice_key = stable_cache_key(
+            "voice", narration, demo, VOICE,
+            os.getenv("ELEVENLABS_MODEL_ID", "eleven_v4"),
+            os.getenv("ELEVENLABS_VOICE_ID", ""),
+            bool(os.getenv("ELEVENLABS_API_KEY") and os.getenv("ELEVENLABS_VOICE_ID")),
+        )
+        cached_voice = cache_path(ROOT / "cache", "voice", voice_key, ".mp3")
+        cached_generate(cached_voice, lambda target: make_voice(narration, target, demo))
+        mp3.write_bytes(cached_voice.read_bytes())
         dv = probe_duration(mp3)
         tempo = 1.0
         total_voice = dv + LEAD + GAP
@@ -772,8 +787,14 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
 
     print("1/4 Writing story...")
-    story = DEMO_STORY if args.demo else generate_story(args.theme or random.choice(THEMES))
-    (out / "story.json").write_text(json.dumps(story, ensure_ascii=False, indent=2), encoding="utf-8")
+    story = copy.deepcopy(DEMO_STORY) if args.demo else generate_story(args.theme or random.choice(THEMES))
+    bible = build_character_bible(story)
+    story["visual_bible"] = bible
+    for index, scene in enumerate(story.get("scenes", [])):
+        scene["narration"] = normalize_nepali_text(scene.get("narration", ""))
+        scene["visual_prompt"] = build_scene_prompt(scene, bible, index)
+    save_json(out / "visual_bible.json", bible)
+    save_json(out / "story.json", story)
 
     print("2/4 Building cinematic photo reel with original music...")
     with tempfile.TemporaryDirectory() as tmp:
@@ -812,7 +833,7 @@ def main():
         "duration_seconds": round(probe_duration(out / "reel.mp4"),2),
         "visual_credits_file": "visual_credits.json",
         "visual_sources": sorted(set(x.get("provider", "Wikimedia Commons") for x in json.loads((out / "visual_credits.json").read_text(encoding="utf-8")))) if (out / "visual_credits.json").exists() else [],
-        "assets": ["reel.mp4","poster.png","caption.txt","posting_notes.txt","story.json","visual_credits.json"]
+        "assets": ["reel.mp4","poster.png","caption.txt","posting_notes.txt","story.json","visual_bible.json","visual_credits.json"]
     },ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"Done! Files in: {out}")
 

@@ -27,6 +27,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Restore narration cache
+        uses: actions/cache@v4
+        with:
+          path: cache/voice
+          key: ${{ runner.os }}-storyverse-voice-v1-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-storyverse-voice-v1-
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -41,18 +49,21 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Validate Python source
-        run: python -m py_compile storyverse.py
+        run: |
+          python -m py_compile storyverse.py storyverse_engine.py
+          python -m unittest discover -s tests -v
 
       - name: Make reel and poster
         if: github.event_name == 'workflow_dispatch'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          STORY_THEME: ${{ github.event.inputs.theme }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
           ELEVENLABS_MODEL_ID: eleven_v4
         run: |
-          if [ -n "${{ github.event.inputs.theme }}" ]; then
-            python storyverse.py --theme "${{ github.event.inputs.theme }}"
+          if [ -n "$STORY_THEME" ]; then
+            python storyverse.py --theme "$STORY_THEME"
           else
             python storyverse.py
           fi

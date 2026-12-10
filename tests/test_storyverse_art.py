@@ -59,6 +59,25 @@ class StoryverseArtTests(unittest.TestCase):
             }, story, 2, second)
             self.assertNotEqual(first.read_bytes(), second.read_bytes())
 
+    def test_scene_sound_design_creates_full_length_audio(self):
+        import shutil
+        import unittest
+        if not shutil.which("ffmpeg"):
+            self.skipTest("ffmpeg is not installed")
+        from storyverse import build_scene_sound_design
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "accents.wav"
+            build_scene_sound_design(
+                [1.2, 1.4],
+                [
+                    {"action": "A quiet character walks into the room."},
+                    {"action": "A surprise reveal changes everything."},
+                ],
+                target,
+            )
+            self.assertTrue(target.is_file())
+            self.assertGreater(target.stat().st_size, 1000)
+
 
 if __name__ == "__main__":
     unittest.main()

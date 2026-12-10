@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from PIL import Image
-from storyverse_art import render_scene
+from storyverse_art import render_scene, render_prop_layer
 
 
 class StoryverseArtTests(unittest.TestCase):
@@ -59,6 +59,27 @@ class StoryverseArtTests(unittest.TestCase):
             }, story, 2, second)
             self.assertNotEqual(first.read_bytes(), second.read_bytes())
 
+    def test_prop_is_rendered_as_separate_transparent_layer(self):
+        story = {
+            "title": "पुरानो चिठी",
+            "character_sheet": "A boy in a navy sweater.",
+            "visual_bible": {"story_id": "prop-layer-test"},
+        }
+        scene = {"visual": "A boy opens a letter.", "narration": "उसले चिठी खोल्यो।",
+                 "shot_type": "insert", "prop": "letter"}
+        with tempfile.TemporaryDirectory() as directory:
+            background = Path(directory) / "background.jpg"
+            prop = Path(directory) / "prop.png"
+            render_scene(scene, story, 0, background, include_prop=False)
+            render_prop_layer(scene, story, 0, prop)
+            with Image.open(prop) as layer:
+                self.assertEqual(layer.mode, "RGBA")
+                self.assertEqual(layer.size, (720, 1280))
+                self.assertLess(layer.getchannel("A").getbbox()[0], 720)
+                self.assertGreater(layer.getchannel("A").getbbox()[2], 0)
+            with Image.open(background) as image:
+                self.assertEqual(image.mode, "RGB")
+
     def test_scene_sound_design_creates_full_length_audio(self):
         import shutil
         import unittest
@@ -87,10 +108,12 @@ class StoryverseArtTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             bg = Path(directory) / "background.png"
             cap = Path(directory) / "caption.png"
+            prop = Path(directory) / "prop.png"
             out = Path(directory) / "clip.mp4"
             Image.new("RGB", (720, 1280), (70, 55, 45)).save(bg)
             Image.new("RGBA", (1080, 1920), (0, 0, 0, 0)).save(cap)
-            image_clip(bg, cap, 1.0, out, 1)
+            Image.new("RGBA", (720, 1280), (0, 0, 0, 0)).save(prop)
+            image_clip(bg, cap, 1.0, out, 1, prop)
             self.assertTrue(out.is_file())
             self.assertGreater(out.stat().st_size, 1000)
 

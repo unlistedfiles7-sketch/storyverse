@@ -541,11 +541,12 @@ def image_clip(img_path, cap_path, d, out, scene_index=0):
     """Animate an illustrated still with a gentle scene-specific camera move."""
     # Alternate slow push-ins, pull-ins and lateral pans so consecutive frames
     # do not all feel like the same centered Ken Burns zoom.
+    progress = f"min(on/({FPS}*{float(d):.3f}),1)"
     moves = [
-        ("min(zoom+0.00045,1.10)", "(iw-iw/zoom)*0.50", "(ih-ih/zoom)*0.42"),
-        ("min(zoom+0.00035,1.08)", "(iw-iw/zoom)*0.18", "(ih-ih/zoom)*0.50"),
-        ("min(zoom+0.00040,1.09)", "(iw-iw/zoom)*0.78", "(ih-ih/zoom)*0.55"),
-        ("max(1.0,1.10-on*0.00035)", "(iw-iw/zoom)*0.52", "(ih-ih/zoom)*0.30"),
+        ("min(zoom+0.00045,1.10)", f"(iw-iw/zoom)*(0.34+0.28*{progress})", f"(ih-ih/zoom)*(0.40+0.08*{progress})"),
+        ("min(zoom+0.00035,1.08)", f"(iw-iw/zoom)*(0.68-0.28*{progress})", f"(ih-ih/zoom)*(0.52-0.10*{progress})"),
+        ("min(zoom+0.00040,1.09)", f"(iw-iw/zoom)*(0.22+0.30*{progress})", f"(ih-ih/zoom)*(0.30+0.28*{progress})"),
+        ("max(1.0,1.10-on*0.00035)", f"(iw-iw/zoom)*(0.52+0.12*{progress})", f"(ih-ih/zoom)*(0.62-0.25*{progress})"),
     ]
     z, x, y = moves[scene_index % len(moves)]
     run(["ffmpeg", "-y", "-loop", "1", "-framerate", FPS, "-t", d, "-i", img_path,

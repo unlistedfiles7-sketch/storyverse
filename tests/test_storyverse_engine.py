@@ -59,7 +59,7 @@ class StoryverseEngineTests(unittest.TestCase):
             self.assertIn("{\\kf40}आज", content)
             self.assertIn("{\\kf40}घर", content)
             self.assertIn("\n[Events]\n", content)
-            self.assertNotIn("\\\\n", content)
+            self.assertNotIn(chr(92) * 2 + "n", content)
 
     def test_cache_key_changes_when_input_changes(self):
         self.assertNotEqual(stable_cache_key("scene", 1), stable_cache_key("scene", 2))

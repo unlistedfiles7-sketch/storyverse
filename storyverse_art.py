@@ -104,9 +104,33 @@ def _person(d: ImageDraw.ImageDraw, x: int, y: int, scale: float, role: str,
     d.arc((x-18*s,y-100*s,x+18*s,y-73*s),10,165,fill=INK,width=max(2,int(3*s)))
     if role in ("old_man", "shopkeeper", "father"):
         d.arc((x-38*s,y-78*s,x+38*s,y-25*s),5,175,fill=(239,229,207,255),width=max(4,int(10*s)))
-    # hands
-    d.line((x-68*s,y+42*s,x-105*s,y+155*s),fill=skin,width=max(8,int(18*s)))
-    d.line((x+68*s,y+42*s,x+105*s,y+155*s),fill=skin,width=max(8,int(18*s)))
+    # Expression and pose are driven by the story beat, not random decoration.
+    words = str(action).lower()
+    if any(k in words for k in ("shock", "surprise", "twist", "reveal", "चकित", "अचम्म")):
+        d.ellipse((x-42*s,y-126*s,x-18*s,y-92*s),outline=INK,width=max(3,int(5*s)))
+        d.ellipse((x+18*s,y-126*s,x+42*s,y-92*s),outline=INK,width=max(3,int(5*s)))
+        d.ellipse((x-13*s,y-82*s,x+13*s,y-48*s),fill=(65,35,28,255))
+    elif any(k in words for k in ("sad", "cry", "tear", "दुख", "रुँ", "आँसु")):
+        d.arc((x-22*s,y-78*s,x+22*s,y-45*s),185,350,fill=INK,width=max(3,int(5*s)))
+        d.ellipse((x+28*s,y-108*s,x+37*s,y-78*s),fill=(104,174,199,220))
+    elif any(k in words for k in ("smile", "happy", "hope", "खुसी", "हाँस")):
+        d.arc((x-25*s,y-103*s,x+25*s,y-60*s),5,175,fill=INK,width=max(3,int(5*s)))
+    # Arms: different readable silhouettes for reaching, holding, pointing and resting.
+    arm_w=max(8,int(18*s))
+    if any(k in words for k in ("reach", "open", "hand", "pick", "उठा", "खोल")):
+        d.line((x-68*s,y+42*s,x-130*s,y-8*s),fill=skin,width=arm_w)
+        d.ellipse((x-140*s,y-24*s,x-120*s,y-4*s),fill=skin,outline=INK,width=2)
+        d.line((x+68*s,y+42*s,x+105*s,y+155*s),fill=skin,width=arm_w)
+    elif any(k in words for k in ("point", "show", "accuse", "देखा", "औँला")):
+        d.line((x-68*s,y+42*s,x-105*s,y+155*s),fill=skin,width=arm_w)
+        d.line((x+68*s,y+42*s,x+135*s,y+20*s),fill=skin,width=arm_w)
+        d.line((x+135*s,y+20*s,x+170*s,y-5*s),fill=skin,width=max(5,int(9*s)))
+    elif any(k in words for k in ("hold", "read", "letter", "wallet", "bill", "किताब", "चिठी")):
+        d.line((x-68*s,y+42*s,x-80*s,y+115*s),fill=skin,width=arm_w)
+        d.line((x+68*s,y+42*s,x+80*s,y+115*s),fill=skin,width=arm_w)
+    else:
+        d.line((x-68*s,y+42*s,x-105*s,y+155*s),fill=skin,width=arm_w)
+        d.line((x+68*s,y+42*s,x+105*s,y+155*s),fill=skin,width=arm_w)
 
 
 def _draw_prop(d: ImageDraw.ImageDraw, kind: str, cx: int, cy: int, scale: float = 1) -> None:
@@ -177,8 +201,14 @@ def render_scene(scene: dict, story: dict, index: int, destination: str | Path) 
             d.line((x,y,x-13,y+30),fill=(211,223,219,150),width=3)
     if night:
         d.ellipse((455,70,650,265),fill=(255,206,116,65))
-    # Camera composition: object insert, character close-up, or two-shot.
-    shot = index % 3
+    # Camera composition follows the beat and changes throughout the story.
+    beat = str(scene.get("action", scene.get("emotion", ""))).lower()
+    if any(k in text for k in ("close-up", "closeup", "detail", "wallet", "bill", "letter", "phone", "चिठी", "बटुवा")):
+        shot = 1 if index % 2 else 0
+    elif any(k in beat for k in ("reaction", "surprise", "twist", "reveal", "shock")):
+        shot = 1
+    else:
+        shot = index % 3
     if any(k in text for k in ("wallet","bill","letter","paper","phone","mobile","book","किताब","चिठी","बटुवा","ऋण","रु.")):
         prop = ("wallet" if any(k in text for k in ("wallet","बटुवा")) else
                 "bill" if any(k in text for k in ("bill","credit","emi","ऋण","रु.")) else
@@ -189,17 +219,26 @@ def render_scene(scene: dict, story: dict, index: int, destination: str | Path) 
     else: prop="gift"
     cast = str(story.get("character_sheet","")).lower()
     role = "old_man" if any(k in cast for k in ("old","shopkeeper","merchant","दाह्री")) else ("mother" if "mother" in cast or "आमा" in cast else "boy")
+    action = str(scene.get("action", scene.get("visual", "")))
+    if any(k in text for k in ("shock", "surprise", "twist", "reveal", "चकित", "अचम्म")):
+        action += " surprise reaction"
+    elif any(k in text for k in ("sad", "cry", "tear", "दुख", "आँसु")):
+        action += " sad reaction"
+    elif any(k in text for k in ("read", "letter", "wallet", "bill", "किताब", "चिठी", "बटुवा")):
+        action += " reading and holding"
+    elif any(k in text for k in ("open", "reach", "उठा", "खोल")):
+        action += " reaching and opening"
     if shot == 0:
-        _person(d, 500, 760, 1.25, role, seed, "working")
+        _person(d, 500, 760, 1.25, role, seed, action)
         _draw_prop(d, prop, 280, 900, 0.88)
     elif shot == 1:
-        # expressive upper-body close-up with a prop near the face
-        _person(d, 365, 800, 1.8, role, seed, "closeup")
+        # Reaction close-up: face and story prop are both legible.
+        _person(d, 365, 800, 1.8, role, seed, action)
         _draw_prop(d, prop, 540, 560, 0.55)
     else:
-        _person(d, 245, 760, 1.0, role, seed, "two-shot")
+        _person(d, 245, 760, 1.0, role, seed, action)
         second = "boy" if role in ("mother","old_man") else "mother"
-        _person(d, 520, 790, .88, second, seed+1)
+        _person(d, 520, 790, .88, second, seed+1, "listening")
         _draw_prop(d, prop, 380, 990, .48)
     # Ink hatching and foreground frame details.
     d.line((38,1115,682,1115),fill=(42,30,24,180),width=5)

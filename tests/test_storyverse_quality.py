@@ -11,11 +11,29 @@ class StoryverseQualityTests(unittest.TestCase):
     def test_missing_visual_coverage_blocks_publishing(self):
         report = evaluate_quality(6, [{"scene": 1}, {"scene": 2}], False, "Edge TTS")
         self.assertFalse(report["ready_for_publishing"])
-        self.assertEqual(report["credited_visual_scene_count"], 2)
+        self.assertEqual(report["visual_asset_scene_count"], 2)
 
     def test_six_scene_sourced_render_passes_gate(self):
         report = evaluate_quality(6, [{"scene": i} for i in range(1, 7)], False, "ElevenLabs")
         self.assertTrue(report["ready_for_publishing"])
+
+    def test_original_illustrations_count_as_valid_visual_assets(self):
+        credits = [
+            {"scene": i, "provider": "StoryVerse Original Illustration"}
+            for i in range(1, 7)
+        ]
+        report = evaluate_quality(6, credits, False, "Edge TTS", "illustrated")
+        self.assertTrue(report["ready_for_publishing"])
+        self.assertEqual(report["visual_asset_coverage"], 1.0)
+        self.assertEqual(report["visual_mode"], "illustrated")
+
+    def test_footage_mode_does_not_count_procedural_illustrations(self):
+        credits = [
+            {"scene": i, "provider": "StoryVerse Original Illustration"}
+            for i in range(1, 7)
+        ]
+        report = evaluate_quality(6, credits, False, "Edge TTS", "footage")
+        self.assertFalse(report["ready_for_publishing"])
 
 
 if __name__ == "__main__":

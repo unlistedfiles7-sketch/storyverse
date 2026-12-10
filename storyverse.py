@@ -474,89 +474,10 @@ def _person(draw, x, y, scale, clothes, shawl=None, facing=1):
     draw.ellipse((eye_x, y-head-int(82*scale), eye_x+int(5*scale), y-head-int(77*scale)), fill=(35,25,20,255))
 
 def create_scene_art(scene, story, index, dest):
-    """Generate a bespoke, no-cost illustrated Nepali story frame."""
-    import hashlib
-    seed_material = "|".join((story.get("visual_bible", {}).get("story_id", story.get("title", "")), str(index), scene.get("visual", ""), scene.get("narration", "")))
-    seed = int(hashlib.sha256(seed_material.encode("utf-8")).hexdigest()[:8], 16)
-    rng = random.Random(seed)
-    w, h = ART_W, ART_H
-    words = (scene.get("visual","") + " " + scene.get("narration","")).lower()
-    night = any(k in words for k in ("night","dark","lamp","रात","दियो","बत्ती"))
-    rain = any(k in words for k in ("rain","वर्षा","पानी","storm"))
-    school = any(k in words for k in ("school","class","study","पढ","विद्यालय","किताब"))
-    city = any(k in words for k in ("city","hospital","doctor","शहर","डाक्टर"))
-    top = (19,31,58) if night else ((74,104,133) if rain else (246,174,111))
-    bottom = (45,54,78) if night else ((130,153,165) if rain else (255,220,164))
-    img = Image.new("RGB",(w,h))
-    pix = img.load()
-    for yy in range(h):
-        c = _lerp(top,bottom,yy/(h-1))
-        for xx in range(w): pix[xx,yy] = c
-    img = img.convert("RGBA")
-    glow = Image.new("RGBA",(w,h),(0,0,0,0))
-    gd = ImageDraw.Draw(glow)
-    sx,sy=int(w*.76),int(h*(.22 if not night else .18))
-    for rad,alpha in [(170,12),(120,18),(76,35)]:
-        gd.ellipse((sx-rad,sy-rad,sx+rad,sy+rad),fill=(255,222,166,alpha))
-    img=Image.alpha_composite(img,glow)
-    d=ImageDraw.Draw(img,"RGBA")
-    d.ellipse((sx-35,sy-35,sx+35,sy+35),fill=(255,231,181,245) if not night else (235,235,216,240))
-    for layer in range(4):
-        base=int(h*(.48+layer*.075)); pts=[(0,h)]
-        for xx in range(-40,w+80,40):
-            peak=base-rng.randint(25,150)*(1 if layer<2 else .55); pts.append((xx,peak))
-        pts.extend([(w,h)])
-        col=[(76,100,111,170),(61,83,83,190),(49,76,66,220),(35,61,52,245)][layer]
-        d.polygon(pts,fill=col)
-    d.polygon([(0,int(h*.70)),(w,int(h*.64)),(w,h),(0,h)],fill=(43,67,52,255))
-    for row in range(4):
-        yy=int(h*(.72+row*.065))
-        d.arc((-100,yy-35,w+80,yy+85),190,350,fill=(166,153,103,105),width=4)
-    d.polygon([(w*.43,h),(w*.55,h),(w*.51,h*.82),(w*.68,h*.68),(w*.60,h*.66),(w*.45,h*.82)],
-              fill=(177,139,96,210))
-    if school:
-        hx,hy,hw,hh=int(w*.08),int(h*.53),int(w*.43),int(h*.24); wall=(205,185,145,255); roof=(105,55,47,255)
-    elif city:
-        hx,hy,hw,hh=int(w*.08),int(h*.48),int(w*.43),int(h*.28); wall=(190,197,191,255); roof=(74,87,96,255)
-    else:
-        hx,hy,hw,hh=int(w*.08),int(h*.55),int(w*.43),int(h*.22); wall=(177,133,91,255); roof=(87,48,42,255)
-    d.rounded_rectangle((hx,hy,hx+hw,hy+hh),radius=8,fill=wall)
-    d.polygon([(hx-25,hy+18),(hx+hw//2,hy-105),(hx+hw+25,hy+18)],fill=roof)
-    d.rectangle((hx+hw*.40,hy+hh*.48,hx+hw*.62,hy+hh),fill=(66,45,37,255))
-    for wx in (hx+int(hw*.16),hx+int(hw*.72)):
-        d.rectangle((wx,hy+int(hh*.28),wx+int(hw*.13),hy+int(hh*.53)),fill=(255,211,137,230) if night else (92,125,132,255))
-        d.line((wx,hy+int(hh*.40),wx+int(hw*.13),hy+int(hh*.40)),fill=(65,48,38,255),width=4)
-    for tx in (int(w*.04),int(w*.91),int(w*.97)):
-        d.rectangle((tx-7,int(h*.60),tx+8,int(h*.84)),fill=(75,48,35,255))
-        for rad in (42,34,28):
-            d.ellipse((tx-rad,int(h*.53)-rad//2,tx+rad,int(h*.65)+rad//2),
-                      fill=(38,78+rng.randint(0,25),55,245))
-    mother_x,child_x=int(w*.68),int(w*.82); ground_y=int(h*.79)
-    if index in (0,1,2):
-        _person(d,mother_x,ground_y,.72,(91,48,68,255),(150,79,75,255))
-        _person(d,child_x,ground_y+25,.58,(38,59,86,255))
-    else:
-        _person(d,mother_x,ground_y,.76,(91,48,68,255),(150,79,75,255))
-        _person(d,child_x,ground_y+8,.72,(226,226,215,255))
-    if night:
-        lx,ly=int(w*.52),int(h*.63)
-        d.ellipse((lx-24,ly-24,lx+24,ly+24),fill=(255,183,79,120))
-        d.ellipse((lx-9,ly-16,lx+9,ly+16),fill=(255,221,139,255))
-    if rain:
-        for _ in range(90):
-            xx=rng.randrange(w); yy=rng.randrange(int(h*.25),h)
-            d.line((xx,yy,xx-8,yy+22),fill=(210,224,231,90),width=2)
-    if school:
-        d.rectangle((int(w*.30),int(h*.63),int(w*.42),int(h*.68)),fill=(239,224,185,255))
-    for _ in range(100):
-        xx=rng.randrange(w); yy=rng.randrange(int(h*.78),h)
-        d.line((xx,yy,xx+rng.randint(-7,7),yy-rng.randint(8,25)),fill=(105,143,91,180),width=2)
-    if night:
-        for _ in range(22):
-            xx=rng.randrange(w); yy=rng.randrange(int(h*.12),int(h*.52))
-            d.ellipse((xx,yy,xx+3,yy+3),fill=(255,229,168,180))
-    img.convert("RGB").save(dest,quality=94)
-    return dest
+    """Render a consistent, story-specific illustrated frame."""
+    from storyverse_art import render_scene
+    return render_scene(scene, story, index, dest)
+
 
 def create_original_music(path, duration, mood="emotional"):
     """Compose an original multi-instrument score with a free General MIDI soundfont."""
@@ -675,25 +596,39 @@ def build_reel(story, workdir, out_path, demo):
         cap = wd / f"cap{i}.png"
         caption_png(sc["narration"], cap)
 
-        # Try real moving footage first; use licensed stills, then a bespoke illustrated frame.
+        # Illustrated-story mode is the default: one coherent art direction across every scene.
+        # Optional footage mode remains available for experiments, but never mixes styles silently.
         out = wd / f"clip{i}.mp4"
-        stock_video = wd / f"stock{i}.mp4"
-        moving_found = archive_scene_video(sc, story, i, stock_video, visual_credits)
+        bg = wd / f"scene{i}.jpg"
+        visual_mode = os.getenv("STORYVERSE_VISUAL_MODE", "illustrated").strip().lower()
+        moving_found = False
+        still_found = False
+        if visual_mode == "footage":
+            stock_video = wd / f"stock{i}.mp4"
+            moving_found = archive_scene_video(sc, story, i, stock_video, visual_credits)
+            if not moving_found:
+                still_found = commons_scene_image(sc, story, i, bg, used_images, visual_credits)
         if moving_found:
             video_clip(stock_video, cap, d, out)
             if i == 0:
                 run(["ffmpeg", "-y", "-ss", "1", "-i", out, "-frames:v", "1", wd / "poster_bg.png"])
         else:
-            bg = wd / f"scene{i}.jpg"
-            still_found = commons_scene_image(sc, story, i, bg, used_images, visual_credits)
             if not still_found:
                 art_key = stable_cache_key(
-                    "illustration", story.get("visual_bible", {}).get("story_id"),
+                    "illustrated-story-v1", story.get("visual_bible", {}).get("story_id"),
                     i, sc.get("visual", ""), sc.get("narration", ""),
                 )
                 cached_art = cache_path(ROOT / "cache", "illustrations", art_key, ".jpg")
                 cached_generate(cached_art, lambda target: create_scene_art(sc, story, i, target))
                 bg.write_bytes(cached_art.read_bytes())
+                visual_credits.append({
+                    "scene": i + 1,
+                    "provider": "StoryVerse Original Illustration",
+                    "title": "Original generated 2D story artwork",
+                    "creator": "StoryVerse renderer",
+                    "license": "Original project artwork",
+                    "source_url": "",
+                })
             if i == 0:
                 Image.open(bg).convert("RGB").save(wd / "poster_bg.png", quality=95)
             image_clip(bg, cap, d, out)

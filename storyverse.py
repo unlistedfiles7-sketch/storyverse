@@ -823,7 +823,7 @@ def main():
     save_json(out / "visual_bible.json", bible)
     save_json(out / "story.json", story)
 
-    print("2/4 Building cinematic photo reel with original music...")
+    print("2/4 Building illustrated story reel with designed audio...")
     with tempfile.TemporaryDirectory() as tmp:
         bg = build_reel(story, tmp, out / "reel.mp4", args.demo)
         print("3/4 Building poster...")

@@ -483,7 +483,12 @@ def _person(draw, x, y, scale, clothes, shawl=None, facing=1):
 def create_scene_art(scene, story, index, dest):
     """Render a consistent, story-specific illustrated frame."""
     from storyverse_art import render_scene
-    return render_scene(scene, story, index, dest)
+    return render_scene(scene, story, index, dest, include_prop=False)
+
+
+def create_scene_prop_layer(scene, story, index, dest):
+    from storyverse_art import render_prop_layer
+    return render_prop_layer(scene, story, index, dest)
 
 
 def create_original_music(path, duration, mood="emotional"):
@@ -537,7 +542,7 @@ def fake_clip(dest, idx):
          "-f", "lavfi", "-i", "sine=frequency=330:duration=8", "-shortest", "-pix_fmt", "yuv420p", dest])
 
 
-def image_clip(img_path, cap_path, d, out, scene_index=0):
+def image_clip(img_path, cap_path, d, out, scene_index=0, prop_path=None):
     """Animate an illustrated still with a gentle scene-specific camera move."""
     # Alternate slow push-ins, pull-ins and lateral pans so consecutive frames
     # do not all feel like the same centered Ken Burns zoom.
@@ -549,16 +554,33 @@ def image_clip(img_path, cap_path, d, out, scene_index=0):
         ("max(1.0,1.10-on*0.00035)", f"(iw-iw/zoom)*(0.52+0.12*{progress})", f"(ih-ih/zoom)*(0.62-0.25*{progress})"),
     ]
     z, x, y = moves[scene_index % len(moves)]
-    run(["ffmpeg", "-y", "-loop", "1", "-framerate", FPS, "-t", d, "-i", img_path,
-         "-loop", "1", "-framerate", FPS, "-t", d, "-i", cap_path,
-         "-filter_complex",
-         f"[0:v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1188:2112,"
-         f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={W}x{H}:fps={FPS},"
-         f"fade=t=in:st=0:d=0.22,fade=t=out:st={max(0.0, float(d)-0.22):.3f}:d=0.22[bg];"
-         f"[1:v]format=rgba,fade=t=in:st=0:d=0.16:alpha=1,"
-         f"fade=t=out:st={max(0.0, float(d)-0.18):.3f}:d=0.18:alpha=1[caption];"
-         f"[bg][caption]overlay=0:0:shortest=1,format=yuv420p[v]",
-         "-map", "[v]", "-t", d, "-r", FPS, "-c:v", "libx264", "-preset", "veryfast", "-crf", 20, out])
+    inputs = ["ffmpeg", "-y", "-loop", "1", "-framerate", FPS, "-t", d, "-i", img_path,
+              "-loop", "1", "-framerate", FPS, "-t", d, "-i", cap_path]
+    if prop_path and pathlib.Path(prop_path).exists():
+        inputs.extend(["-loop", "1", "-framerate", FPS, "-t", d, "-i", prop_path])
+        filters = (
+            f"[0:v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1188:2112,"
+            f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={W}x{H}:fps={FPS},"
+            f"fade=t=in:st=0:d=0.22,fade=t=out:st={max(0.0, float(d)-0.22):.3f}:d=0.22[bg];"
+            f"[2:v]scale={W}:{H},format=rgba,fade=t=in:st=0:d=0.22:alpha=1,"
+            f"fade=t=out:st={max(0.0, float(d)-0.22):.3f}:d=0.22:alpha=1[prop];"
+            f"[bg][prop]overlay=0:'5*sin(2*PI*t*0.7)':shortest=1[moving];"
+            f"[1:v]format=rgba,fade=t=in:st=0:d=0.16:alpha=1,"
+            f"fade=t=out:st={max(0.0, float(d)-0.18):.3f}:d=0.18:alpha=1[caption];"
+            f"[moving][caption]overlay=0:0:shortest=1,format=yuv420p[v]"
+        )
+    else:
+        filters = (
+            f"[0:v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1188:2112,"
+            f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={W}x{H}:fps={FPS},"
+            f"fade=t=in:st=0:d=0.22,fade=t=out:st={max(0.0, float(d)-0.22):.3f}:d=0.22[bg];"
+            f"[1:v]format=rgba,fade=t=in:st=0:d=0.16:alpha=1,"
+            f"fade=t=out:st={max(0.0, float(d)-0.18):.3f}:d=0.18:alpha=1[caption];"
+            f"[bg][caption]overlay=0:0:shortest=1,format=yuv420p[v]"
+        )
+    inputs.extend(["-filter_complex", filters, "-map", "[v]", "-t", d, "-r", FPS,
+                   "-c:v", "libx264", "-preset", "veryfast", "-crf", 20, out])
+    run(inputs)
 
 
 def video_clip(src, cap_path, d, out):
@@ -704,7 +726,9 @@ def build_reel(story, workdir, out_path, demo):
                 })
             if i == 0:
                 Image.open(bg).convert("RGB").save(wd / "poster_bg.png", quality=95)
-            image_clip(bg, cap, d, out, i)
+            prop_layer = wd / f"prop{i}.png"
+            create_scene_prop_layer(sc, story, i, prop_layer)
+            image_clip(bg, cap, d, out, i, prop_layer)
         vclips.append(out)
         scene_durations.append(d)
 

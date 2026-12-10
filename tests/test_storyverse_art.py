@@ -35,6 +35,30 @@ class StoryverseArtTests(unittest.TestCase):
             render_scene({"visual":"The shopkeeper reads a large bill.","narration":"बिल देखेर ऊ चकित भयो।"},story,1,second)
             self.assertNotEqual(first.read_bytes(), second.read_bytes())
 
+    def test_storyboard_shot_and_prop_change_composition(self):
+        story = {
+            "title": "The reveal",
+            "character_sheet": "An old shopkeeper with a white cap and beard.",
+            "visual_bible": {"story_id": "same-shot-seed"},
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            first, second = Path(directory) / "insert.jpg", Path(directory) / "reaction.jpg"
+            render_scene({
+                "visual": "A quiet shop counter.",
+                "narration": "उसले बटुवा खोल्यो।",
+                "shot_type": "insert",
+                "prop": "wallet",
+                "action": "He opens the wallet carefully.",
+            }, story, 2, first)
+            render_scene({
+                "visual": "A quiet shop counter.",
+                "narration": "उसले बटुवा खोल्यो।",
+                "shot_type": "reaction",
+                "prop": "bill",
+                "action": "He is shocked by the reveal.",
+            }, story, 2, second)
+            self.assertNotEqual(first.read_bytes(), second.read_bytes())
+
 
 if __name__ == "__main__":
     unittest.main()

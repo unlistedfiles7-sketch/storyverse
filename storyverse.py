@@ -554,6 +554,7 @@ def image_clip(img_path, cap_path, d, out, scene_index=0, prop_path=None):
         ("max(1.0,1.10-on*0.00035)", f"(iw-iw/zoom)*(0.52+0.12*{progress})", f"(ih-ih/zoom)*(0.62-0.25*{progress})"),
     ]
     z, x, y = moves[scene_index % len(moves)]
+    prop_phase = (scene_index % 6) * 0.72
     inputs = ["ffmpeg", "-y", "-loop", "1", "-framerate", FPS, "-t", d, "-i", img_path,
               "-loop", "1", "-framerate", FPS, "-t", d, "-i", cap_path]
     if prop_path and pathlib.Path(prop_path).exists():
@@ -562,10 +563,10 @@ def image_clip(img_path, cap_path, d, out, scene_index=0, prop_path=None):
             f"[0:v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1188:2112,"
             f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={W}x{H}:fps={FPS},"
             f"fade=t=in:st=0:d=0.22,fade=t=out:st={max(0.0, float(d)-0.22):.3f}:d=0.22[bg];"
-            f"[2:v]scale=w='iw*(1+0.018*sin(2*PI*t*0.65))':h='ih*(1+0.018*sin(2*PI*t*0.65))':eval=frame,"
+            f"[2:v]scale=w='iw*(1+0.018*sin(2*PI*t*0.65+{prop_phase:.2f}))':h='ih*(1+0.018*sin(2*PI*t*0.65+{prop_phase:.2f}))':eval=frame,"
             f"format=rgba,fade=t=in:st=0:d=0.22:alpha=1,"
             f"fade=t=out:st={max(0.0, float(d)-0.22):.3f}:d=0.22:alpha=1[prop];"
-            f"[bg][prop]overlay=x='(W-w)/2+8*sin(2*PI*t*0.7)':y='(H-h)/2+12*sin(2*PI*t*0.7)':shortest=1[moving];"
+            f"[bg][prop]overlay=x='(W-w)/2+8*sin(2*PI*t*0.7+{prop_phase:.2f})':y='(H-h)/2+12*sin(2*PI*t*0.7+{prop_phase:.2f})':shortest=1[moving];"
             f"[1:v]format=rgba,fade=t=in:st=0:d=0.16:alpha=1,"
             f"fade=t=out:st={max(0.0, float(d)-0.18):.3f}:d=0.18:alpha=1[caption];"
             f"[moving][caption]overlay=0:0:shortest=1,format=yuv420p[v]"

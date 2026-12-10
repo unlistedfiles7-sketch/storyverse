@@ -78,6 +78,22 @@ class StoryverseArtTests(unittest.TestCase):
             self.assertTrue(target.is_file())
             self.assertGreater(target.stat().st_size, 1000)
 
+    def test_animated_caption_fade_renders_a_video_clip(self):
+        import shutil
+        if not shutil.which("ffmpeg"):
+            self.skipTest("ffmpeg is not installed")
+        from PIL import Image
+        from storyverse import image_clip
+        with tempfile.TemporaryDirectory() as directory:
+            bg = Path(directory) / "background.png"
+            cap = Path(directory) / "caption.png"
+            out = Path(directory) / "clip.mp4"
+            Image.new("RGB", (720, 1280), (70, 55, 45)).save(bg)
+            Image.new("RGBA", (1080, 1920), (0, 0, 0, 0)).save(cap)
+            image_clip(bg, cap, 1.0, out, 1)
+            self.assertTrue(out.is_file())
+            self.assertGreater(out.stat().st_size, 1000)
+
 
 if __name__ == "__main__":
     unittest.main()

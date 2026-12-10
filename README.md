@@ -16,7 +16,7 @@ export GEMINI_API_KEY="your-key"
 python storyverse.py --theme "an old letter from a father working abroad"
 ```
 
-For an offline pipeline smoke test:
+For a no-key smoke test with synthetic narration (the generator may still query free Wikimedia Commons / Internet Archive footage before using its illustrated fallback):
 
 ```bash
 python storyverse.py --demo
@@ -26,7 +26,7 @@ The demo still needs FFmpeg, FluidSynth, the soundfont and a Noto Sans Devanagar
 
 ## GitHub Actions
 
-Run **Actions → Storyverse reel → Run workflow**. Add `GEMINI_API_KEY` as a repository/environment secret. Optional ElevenLabs configuration:
+Run **Actions → Storyverse reel → Run workflow**. Set `demo` to `true` for a no-key smoke render, or leave it `false` and add `GEMINI_API_KEY` as a repository/environment secret for a real story. Optional ElevenLabs configuration:
 - Secret: `ELEVENLABS_API_KEY`
 - Repository/environment variable: `ELEVENLABS_VOICE_ID`
 

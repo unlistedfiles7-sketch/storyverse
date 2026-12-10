@@ -575,6 +575,53 @@ def pick_music(mood):
     return None
 
 
+
+def build_scene_sound_design(scene_durations, scenes, out_path):
+    """Create a restrained, original scene-accent track from synthesized tones.
+
+    This is deliberately subtle: short tonal punctuation for reveals and
+    transitions, not loud stock SFX or copyrighted samples.
+    """
+    total = sum(float(x) for x in scene_durations)
+    cues = []
+    elapsed = 0.0
+    for index, scene in enumerate(scenes):
+        text = " ".join(str(scene.get(k, "")) for k in ("action", "emotion", "visual", "narration")).lower()
+        if any(word in text for word in ("reveal", "twist", "shock", "surprise", "चकित", "अचम्म")):
+            freq, gain = 190, 0.11
+        elif any(word in text for word in ("sad", "cry", "tear", "दुख", "आँसु")):
+            freq, gain = 260, 0.055
+        elif any(word in text for word in ("hope", "smile", "happy", "खुसी", "आशा")):
+            freq, gain = 520, 0.045
+        else:
+            freq, gain = 360, 0.025
+        cues.append((max(0.0, elapsed + 0.06), freq, gain))
+        elapsed += float(scene_durations[index])
+
+    args = ["ffmpeg", "-y"]
+    for _, freq, _ in cues:
+        args.extend(["-f", "lavfi", "-i", f"sine=frequency={freq}:sample_rate=44100:duration=0.48"])
+    filters = []
+    labels = []
+    for i, (start, _, gain) in enumerate(cues):
+        delay = int(start * 1000)
+        label = f"cue{i}"
+        filters.append(
+            f"[{i}:a]volume={gain},afade=t=in:st=0:d=0.08,"
+            f"afade=t=out:st=0.25:d=0.22,adelay={delay}|{delay}[{label}]"
+        )
+        labels.append(f"[{label}]")
+    if labels:
+        filters.append("".join(labels) + f"amix=inputs={len(labels)}:duration=longest:normalize=0,"
+                       f"apad=whole_dur={total:.3f},atrim=duration={total:.3f}[mix]")
+        args.extend(["-filter_complex", ";".join(filters), "-map", "[mix]",
+                     "-ar", "44100", "-ac", "2", str(out_path)])
+    else:
+        args.extend(["-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo:d={total:.3f}",
+                     "-t", f"{total:.3f}", str(out_path)])
+    run(args)
+    return pathlib.Path(out_path)
+
 # ------------------------------------------------------------ reel
 def build_reel(story, workdir, out_path, demo):
     wd = pathlib.Path(workdir)
@@ -690,17 +737,27 @@ def build_reel(story, workdir, out_path, demo):
     total = probe_duration(wd / "video.mp4")
     (pathlib.Path(out_path).parent / "visual_credits.json").write_text(json.dumps(visual_credits, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # Always use an original score, not an unlicensed commercial/trending track.
+    # Original score + voice ducking + subtle story-aware sound accents.
     music = create_original_music(wd / "original_score.mid", total, story.get("music_mood", "emotional"))
+    sfx = build_scene_sound_design(scene_durations, scenes, wd / "scene_accents.wav")
+    print("  audio: narration + ducked score + original scene accents")
     if music is not None:
         print(f"  original score: {music.name}")
-        # voice drives a sidechain compressor: music ducks under speech, rises in silent moments
-        flt = (f"[2:a]volume=0.42[m];[1:a]asplit=2[v1][v2];"
-               f"[m][v2]sidechaincompress=threshold=0.02:ratio=14:attack=30:release=700[duck];"
-               f"[v1][duck]amix=inputs=2:duration=first:normalize=0,"
-               f"afade=t=out:st={max(0, total - 1.5)}:d=1.5[a]")
-        run(["ffmpeg", "-y", "-i", wd / "video.mp4", "-i", wd / "voice.wav", "-stream_loop", -1, "-i", music,
-             "-filter_complex", flt, "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac",
+        flt = (f"[2:a]volume=0.30[m];[1:a]asplit=2[v1][v2];"
+               f"[m][v2]sidechaincompress=threshold=0.018:ratio=16:attack=20:release=650[duck];"
+               f"[v1][duck]amix=inputs=2:duration=first:normalize=0[base];"
+               f"[3:a]volume=0.75[sfx];[base][sfx]amix=inputs=2:duration=first:normalize=0,"
+               f"alimiter=limit=0.92,afade=t=out:st={max(0, total - 1.5)}:d=1.5[a]")
+        run(["ffmpeg", "-y", "-i", wd / "video.mp4", "-i", wd / "voice.wav",
+             "-stream_loop", "-1", "-i", music, "-i", sfx,
+             "-filter_complex", flt, "-map", "0:v", "-map", "[a]", "-c:v", "copy",
+             "-c:a", "aac", "-b:a", "192k", "-t", total, "-movflags", "+faststart", out_path])
+    else:
+        # Never leave a missing/empty reel when the optional score renderer fails.
+        run(["ffmpeg", "-y", "-i", wd / "video.mp4", "-i", wd / "voice.wav", "-i", sfx,
+             "-filter_complex", f"[1:a]volume=1.0[v];[2:a]volume=0.75[s];"
+             f"[v][s]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.92[a]",
+             "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac",
              "-b:a", "192k", "-t", total, "-movflags", "+faststart", out_path])
 
     # a frame from scene 2 becomes the poster background

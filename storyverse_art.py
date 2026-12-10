@@ -178,7 +178,7 @@ def _draw_prop(d: ImageDraw.ImageDraw, kind: str, cx: int, cy: int, scale: float
         d.line((cx-108*s,cy-15*s,cx+108*s,cy-15*s),fill=(230,197,140,255),width=12)
 
 
-def render_scene(scene: dict, story: dict, index: int, destination: str | Path) -> Path:
+def render_scene(scene: dict, story: dict, index: int, destination: str | Path, include_prop: bool = True) -> Path:
     text = _text_words(scene, story)
     bible = story.get("visual_bible", {})
     seed = int(hashlib.sha256((str(bible.get("story_id", story.get("title",""))) + str(index)).encode()).hexdigest()[:8],16)
@@ -243,16 +243,19 @@ def render_scene(scene: dict, story: dict, index: int, destination: str | Path) 
         action += " reaching and opening"
     if shot == 0:
         _person(d, 500, 760, 1.25, role, seed, action)
-        _draw_prop(d, prop, 280, 900, 0.88)
+        if include_prop:
+            _draw_prop(d, prop, 280, 900, 0.88)
     elif shot == 1:
         # Reaction close-up: face and story prop are both legible.
         _person(d, 365, 800, 1.8, role, seed, action)
-        _draw_prop(d, prop, 540, 560, 0.55)
+        if include_prop:
+            _draw_prop(d, prop, 540, 560, 0.55)
     else:
         _person(d, 245, 760, 1.0, role, seed, action)
         second = "boy" if role in ("mother","old_man") else "mother"
         _person(d, 520, 790, .88, second, seed+1, "listening")
-        _draw_prop(d, prop, 380, 990, .48)
+        if include_prop:
+            _draw_prop(d, prop, 380, 990, .48)
     # Ink hatching and foreground frame details.
     d.line((38,1115,682,1115),fill=(42,30,24,180),width=5)
     for x in range(48,680,24):
@@ -261,4 +264,43 @@ def render_scene(scene: dict, story: dict, index: int, destination: str | Path) 
     im = im.convert("RGB").resize((W*2,H*2),Image.Resampling.LANCZOS).resize((W,H),Image.Resampling.LANCZOS)
     target=Path(destination);target.parent.mkdir(parents=True,exist_ok=True)
     im.save(target,quality=94)
+    return target
+
+
+def render_prop_layer(scene: dict, story: dict, index: int, destination: str | Path) -> Path:
+    """Render the scene's hero prop on transparency for independent motion."""
+    text = _text_words(scene, story)
+    shot_name = str(scene.get("shot_type", "")).lower()
+    shot_map = {"insert": 0, "close_up": 1, "reaction": 1, "over_shoulder": 2, "wide": 2, "medium": 0}
+    if shot_name in shot_map:
+        shot = shot_map[shot_name]
+    elif any(k in text for k in ("close-up", "closeup", "detail", "wallet", "bill", "letter", "phone", "चिठी", "बटुवा")):
+        shot = 1 if index % 2 else 0
+    elif any(k in str(scene.get("action", "")).lower() for k in ("reaction", "surprise", "twist", "reveal", "shock")):
+        shot = 1
+    else:
+        shot = index % 3
+    prop_hint = str(scene.get("prop", "")).lower().strip()
+    valid = {"wallet","purse","bill","letter","paper","document","phone","mobile","book","notebook","schoolbook","cup","tea","glass","needle","sewing","thread","cloth","gift","parcel","bag"}
+    if prop_hint in valid:
+        prop = prop_hint
+    elif any(k in text for k in ("wallet","bill","letter","paper","phone","mobile","book","किताब","चिठी","बटुवा","ऋण","रु.")):
+        prop = ("wallet" if any(k in text for k in ("wallet","बटुवा")) else
+                "bill" if any(k in text for k in ("bill","credit","emi","ऋण","रु.")) else
+                "letter" if any(k in text for k in ("letter","चिठी")) else
+                "phone" if any(k in text for k in ("phone","mobile")) else "book")
+    elif any(k in text for k in ("tea","चिया")): prop = "tea"
+    elif any(k in text for k in ("sew","stitch","needle","सिउ","लुगा")): prop = "sewing"
+    else: prop = "gift"
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer, "RGBA")
+    if shot == 0:
+        _draw_prop(draw, prop, 280, 900, 0.88)
+    elif shot == 1:
+        _draw_prop(draw, prop, 540, 560, 0.55)
+    else:
+        _draw_prop(draw, prop, 380, 990, .48)
+    target = Path(destination)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    layer.resize((W*2,H*2),Image.Resampling.LANCZOS).resize((W,H),Image.Resampling.LANCZOS).save(target)
     return target

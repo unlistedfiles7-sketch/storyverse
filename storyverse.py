@@ -874,7 +874,10 @@ def main():
     voice_provider = ("synthetic_demo" if args.demo else
                       "ElevenLabs" if os.getenv("ELEVENLABS_API_KEY") and os.getenv("ELEVENLABS_VOICE_ID")
                       else f"Edge TTS ({VOICE})")
-    quality = evaluate_quality(len(story.get("scenes", [])), visual_credits, args.demo, voice_provider)
+    quality = evaluate_quality(
+        len(story.get("scenes", [])), visual_credits, args.demo, voice_provider,
+        os.getenv("STORYVERSE_VISUAL_MODE", "illustrated"),
+    )
     save_json(out / "quality_report.json", quality)
     manifest_path = out / "storyverse_manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))

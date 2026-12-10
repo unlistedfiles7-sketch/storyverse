@@ -54,6 +54,7 @@ def regenerate(job: pathlib.Path, scene_name: str, kind: str, demo: bool = False
     scene = scenes[index]
     scene["narration"] = normalize_nepali_text(scene.get("narration", ""))
     bible = story.get("visual_bible") or sv.build_character_bible(story)
+    story["visual_bible"] = bible
     scene["visual_prompt"] = build_scene_prompt(scene, bible, index)
 
     assets = job / "scene_assets"

@@ -58,7 +58,7 @@ jobs:
 
       - name: Validate Python source
         run: |
-          python -m py_compile storyverse.py storyverse_engine.py storyverse_studio.py
+          python -m py_compile storyverse.py storyverse_engine.py storyverse_studio.py storyverse_quality.py
           python -m unittest discover -s tests -v
 
       - name: Make reel and poster

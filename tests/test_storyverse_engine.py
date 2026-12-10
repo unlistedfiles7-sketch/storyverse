@@ -9,6 +9,7 @@ from storyverse_engine import (
     cached_generate,
     normalize_nepali_text,
     stable_cache_key,
+    write_karaoke_ass,
 )
 
 
@@ -45,6 +46,20 @@ class StoryverseEngineTests(unittest.TestCase):
             cached_generate(target, producer)
             self.assertEqual(len(calls), 1)
             self.assertEqual(target.read_bytes(), b"storyverse")
+
+
+    def test_karaoke_ass_has_word_timings_and_real_newlines(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = pathlib.Path(directory) / "captions.ass"
+            write_karaoke_ass([
+                {"word": "आज", "start": 0.1, "end": 0.4},
+                {"word": "घर", "start": 0.5, "end": 0.9},
+            ], target)
+            content = target.read_text(encoding="utf-8")
+            self.assertIn("{\\\\kf40}आज", content)
+            self.assertIn("{\\\\kf40}घर", content)
+            self.assertIn("\n[Events]\n", content)
+            self.assertNotIn("\\\\n", content)
 
     def test_cache_key_changes_when_input_changes(self):
         self.assertNotEqual(stable_cache_key("scene", 1), stable_cache_key("scene", 2))

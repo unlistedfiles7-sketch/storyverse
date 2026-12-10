@@ -548,20 +548,26 @@ def image_clip(img_path, cap_path, d, out, scene_index=0):
         ("max(1.0,1.10-on*0.00035)", "(iw-iw/zoom)*0.52", "(ih-ih/zoom)*0.30"),
     ]
     z, x, y = moves[scene_index % len(moves)]
-    run(["ffmpeg", "-y", "-loop", "1", "-framerate", FPS, "-t", d, "-i", img_path, "-i", cap_path,
+    run(["ffmpeg", "-y", "-loop", "1", "-framerate", FPS, "-t", d, "-i", img_path,
+         "-loop", "1", "-framerate", FPS, "-t", d, "-i", cap_path,
          "-filter_complex",
          f"[0:v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1188:2112,"
          f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={W}x{H}:fps={FPS},"
          f"fade=t=in:st=0:d=0.22,fade=t=out:st=max(0\\,{float(d)-0.22}):d=0.22[bg];"
-         f"[bg][1:v]overlay=0:0,format=yuv420p[v]",
+         f"[1:v]format=rgba,fade=t=in:st=0:d=0.16:alpha=1,"
+         f"fade=t=out:st=max(0\\,{float(d)-0.18}):d=0.18:alpha=1[caption];"
+         f"[bg][caption]overlay=0:0:shortest=1,format=yuv420p[v]",
          "-map", "[v]", "-t", d, "-r", FPS, "-c:v", "libx264", "-preset", "veryfast", "-crf", 20, out])
 
 
 def video_clip(src, cap_path, d, out):
     """Scale source footage to 1080x1920, burn caption, trim/extend and remove source audio."""
-    run(["ffmpeg", "-y", "-i", src, "-i", cap_path, "-filter_complex",
+    run(["ffmpeg", "-y", "-i", src, "-loop", "1", "-framerate", FPS, "-t", d, "-i", cap_path, "-filter_complex",
          f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},"
-         f"tpad=stop_mode=clone:stop_duration=8[bg];[bg][1:v]overlay=0:0,trim=duration={d},"
+         f"tpad=stop_mode=clone:stop_duration=8[bg];"
+         f"[1:v]format=rgba,fade=t=in:st=0:d=0.16:alpha=1,"
+         f"fade=t=out:st=max(0\\,{float(d)-0.18}):d=0.18:alpha=1[caption];"
+         f"[bg][caption]overlay=0:0:shortest=1,trim=duration={d},"
          f"setpts=PTS-STARTPTS,format=yuv420p[v]",
          "-map", "[v]", "-an", "-r", FPS, "-c:v", "libx264", "-preset", "veryfast", "-crf", 20, out])
 

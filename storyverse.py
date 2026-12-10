@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """
-Storyverse v2: cinematic Nepali story reel + poster, with Veo (Gemini API) video scenes.
+Storyverse: Nepali vertical story reel + poster.
 
-Pipeline: Gemini writes story + scene prompts -> Veo makes one 9:16 clip per scene
-          -> Nepali voiceover (edge-tts) -> captions -> mood-matched music, auto-ducked
-          -> reel.mp4 + poster.png + caption.txt
+Pipeline: Gemini writes story -> licensed archive footage / Commons stills /
+          procedural illustrated fallback -> Nepali voiceover -> captions ->
+          original instrumental score with voice-driven ducking ->
+          reel.mp4 + poster.png + publishing package.
+
+No AI video provider is currently wired in; Veo/LTX/Wan are future adapters.
 
 Usage:
     python storyverse.py                         # random theme
@@ -48,7 +51,7 @@ BRAND = "Storyverse"
 W, H, FPS = 1080, 1920, 30
 LEAD = 0.25          # silence before each line
 GAP = 0.6            # pause after each line
-MIN_SCENE, MAX_SCENE = 4.0, 8.0     # Veo clips are 8 seconds
+MIN_SCENE, MAX_SCENE = 4.0, 8.0     # keep each narrated beat concise
 OUTRO_SECS = 2.5     # silent outro: music comes up
 MUSIC_VOL = 0.6      # music level when nobody is speaking; sidechain ducks it under the voice
 
@@ -607,7 +610,7 @@ def fake_clip(dest, idx):
 
 
 def image_clip(img_path, cap_path, d, out):
-    """Fallback visual (used if Veo fails for a scene): slow-zoom still."""
+    """Create a slow-zoom vertical clip from a still image."""
     run(["ffmpeg", "-y", "-loop", "1", "-framerate", FPS, "-t", d, "-i", img_path, "-i", cap_path,
          "-filter_complex",
          f"[0:v]scale=1188:2112:force_original_aspect_ratio=increase,crop=1188:2112,"
@@ -617,7 +620,7 @@ def image_clip(img_path, cap_path, d, out):
 
 
 def video_clip(src, cap_path, d, out):
-    """Scale Veo clip to 1080x1920, burn caption, trim/extend to d seconds, drop Veo's audio."""
+    """Scale source footage to 1080x1920, burn caption, trim/extend and remove source audio."""
     run(["ffmpeg", "-y", "-i", src, "-i", cap_path, "-filter_complex",
          f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},"
          f"tpad=stop_mode=clone:stop_duration=8[bg];[bg][1:v]overlay=0:0,trim=duration={d},"

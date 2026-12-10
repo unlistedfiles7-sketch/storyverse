@@ -56,8 +56,8 @@ class StoryverseEngineTests(unittest.TestCase):
                 {"word": "घर", "start": 0.5, "end": 0.9},
             ], target)
             content = target.read_text(encoding="utf-8")
-            self.assertIn("{\\\\kf40}आज", content)
-            self.assertIn("{\\\\kf40}घर", content)
+            self.assertIn("{\\kf40}आज", content)
+            self.assertIn("{\\kf40}घर", content)
             self.assertIn("\n[Events]\n", content)
             self.assertNotIn("\\\\n", content)
 

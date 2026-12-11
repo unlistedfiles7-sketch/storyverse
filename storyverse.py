@@ -57,29 +57,41 @@ MUSIC_VOL = 0.6      # music level when nobody is speaking; sidechain ducks it u
 
 
 THEMES = [
-    "a mother's silent sacrifice so her son can study",
-    "a father sells his treasured watch for his son's school fees",
-    "a poor student who keeps going and finally graduates",
-    "a migrant worker's phone call home on a festival night",
-    "an old teacher remembered by the student he never gave up on",
-    "kindness to a stranger that returns years later",
+    "a friendship tested when two classmates remember the same event differently",
+    "a quiet mystery about a name written inside a library book",
+    "a young shopkeeper discovers why a regular customer always pays twice",
+    "two siblings try to repair something their grandfather made together",
+    "a student decides whether to admit a mistake that affects a friend",
+    "a bus passenger returns an object its owner has searched for years",
+    "a village football team's final match is changed by unexpected teamwork",
+    "a daughter misunderstands her father's evening walks until she follows",
+    "a teacher receives an anonymous note from a former student",
+    "a stranger leaves fresh flowers at an abandoned roadside bench",
+    "a young musician loses confidence before a local performance",
+    "a family argues over an old photograph and notices one overlooked detail",
+    "a boy finds a voice recording on a phone that is not his",
+    "a neighbour's daily routine quietly brings a divided community together",
+    "a girl returns a borrowed umbrella and discovers why it was repaired",
+    "a shop closes for one day, and its handwritten sign reveals why",
 ]
 PALETTES = [((20, 30, 70), (120, 60, 140)), ((10, 60, 70), (30, 120, 100)),
             ((70, 25, 40), (200, 100, 70)), ((25, 25, 45), (90, 90, 160))]
 
 DEMO_STORY = {
-    "title": "आमाको माया",
-    "character_sheet": "A Nepali boy aged 12 with short black hair, navy sweater; his mother in her 40s, maroon shawl.",
-    "music_mood": "emotional",
+    "title": "एउटा सानो संकेत",
+    "character_sheet": "A Nepali teenage girl named Sita, 15, with a short braid and mustard cardigan; her classmate Milan, 15, with short black hair and a dark blue school sweater. Keep their appearance and clothing consistent.",
+    "music_mood": "hopeful",
     "scenes": [
-        {"narration": "पहाडको सानो गाउँमा रामु आमासँग बस्थ्यो।", "visual": "Boy looks over misty hills at sunrise."},
-        {"narration": "आमा हरेक बिहान उसको लागि चिया बनाउँथिन्।", "visual": "Mother prepares tea in a mud kitchen."},
-        {"narration": "रातभर आमा उसको स्वेटर सिउँथिन्।", "visual": "Mother stitches a sweater by lamplight."},
-        {"narration": "आज रामु डाक्टर बनेको छ।", "visual": "Grown man in white coat hugs his mother."},
+        {"narration": "मिलनले सितालाई त्यो पुरानो किताब किन लुकायो?", "shot_type": "close_up", "action": "Sita notices Milan quickly hide a worn library book.", "prop": "worn library book", "visual": "Inside a modest Nepali school library, Sita watches Milan near a wooden shelf. Tight expressive framing, soft afternoon window light."},
+        {"narration": "किताबभित्र उसको नाम भएको एउटा पुरानो पाना थियो।", "shot_type": "wide", "action": "Sita opens the book and finds a faded page with her name.", "prop": "handwritten page", "visual": "A wide view of the quiet library and wooden desk. Sita and Milan stand on opposite sides of the open book."},
+        {"narration": "उसले मिलनलाई सोधी, यो कहाँबाट आयो?", "shot_type": "insert", "action": "Sita turns the page toward Milan and asks what it means.", "prop": "open book", "visual": "Close view of Sita's hand turning the old page toward Milan. The writing is indistinct and not readable."},
+        {"narration": "मिलनले त्यो पाना आफ्नो बुवाको डायरीमा भेटेको थियो।", "shot_type": "medium", "action": "Milan explains he found the page inside his father's old diary.", "prop": "old diary", "visual": "Milan holds a small worn diary beside the library desk. Medium two-shot, warm side lighting, restrained expressions."},
+        {"narration": "त्यो पानामा सिताकी आमाको धन्यवाद लेखिएको थियो।", "shot_type": "over_shoulder", "action": "Sita recognizes her mother's handwriting and understands the note.", "prop": "handwritten page", "visual": "Over Sita's shoulder, the old page rests between the classmates. Keep both students' faces and clothes consistent."},
+        {"narration": "वर्षौँअघि उनकी आमाले मिलनको परिवारलाई पढ्न सघाएकी रहिछन्।", "shot_type": "reaction", "action": "Sita and Milan share a quiet smile as the old kindness connects them.", "prop": "handwritten page", "visual": "A close reaction shot of the classmates sharing a sincere smile. Gentle late-afternoon light, same faces and clothing, hopeful restrained mood."}
     ],
-    "poster_quote": "आमाको माया सबैभन्दा ठूलो सम्पत्ति हो।",
-    "caption": "तपाईंको आमाले तपाईंको लागि के त्याग गर्नुभयो? कमेन्टमा लेख्नुहोस् 💛",
-    "hashtags": ["#storyverse", "#nepalistory", "#mothersacrifice", "#nepal", "#emotional"],
+    "poster_quote": "सानो सहयोग पनि वर्षौँसम्म सम्झिइन्छ।",
+    "caption": "कहिलेकाहीँ पुरानो सम्झनाले नयाँ सम्बन्ध जोड्छ।\\nतपाईंले पाएको सानो सहयोग कुन हो?",
+    "hashtags": ["#storyverse", "#nepalistory", "#shortfilm", "#friendship", "#kindness", "#nepal"]
 }
 
 
@@ -143,28 +155,64 @@ def caption_png(text, path, size=64, center_y=0.74):
     img.save(path)
 
 
+def validate_story(story):
+    """Reject incomplete model output before it reaches the renderer."""
+    if not isinstance(story, dict):
+        raise ValueError("Story response must be a JSON object.")
+    required = ("title", "character_sheet", "music_mood", "scenes", "poster_quote", "caption", "hashtags")
+    missing = [key for key in required if key not in story]
+    if missing:
+        raise ValueError("Story is missing required fields: " + ", ".join(missing))
+    if story.get("music_mood") not in ("emotional", "hopeful", "uplifting"):
+        raise ValueError("music_mood must be emotional, hopeful, or uplifting.")
+    scenes = story.get("scenes")
+    if not isinstance(scenes, list) or len(scenes) != 6:
+        raise ValueError("Story must contain exactly six scenes.")
+    allowed = {"wide", "medium", "close_up", "insert", "over_shoulder", "reaction"}
+    for index, scene in enumerate(scenes, 1):
+        if not isinstance(scene, dict):
+            raise ValueError(f"Scene {index} must be an object.")
+        for key in ("narration", "shot_type", "action", "prop", "visual"):
+            if not str(scene.get(key, "")).strip():
+                raise ValueError(f"Scene {index} is missing {key}.")
+        if scene["shot_type"] not in allowed:
+            raise ValueError(f"Scene {index} has an unsupported shot_type.")
+        if len(str(scene["narration"]).split()) > 13:
+            raise ValueError(f"Scene {index} narration exceeds 13 words.")
+    if not isinstance(story["hashtags"], (list, str)):
+        raise ValueError("hashtags must be a list or string.")
+    return story
+
+
 # ------------------------------------------------------------ story (Gemini)
 def generate_story(theme):
     from google import genai
     from google.genai import types
 
     prompt = f"""You are a leading Nepali short-film writer and Instagram retention editor.
-Create an original 35-50 second emotional short film for a Nepali audience.
+Create an original 35-50 second short film for a Nepali audience.
 Theme: {theme}
 
-STORY RULES:
-- The first spoken line must hook viewers in the first 2 seconds by opening a question, surprise or emotional tension. Never start with "एकादेशमा".
-- Build a clear cause-and-effect arc: setup, pressure, difficult choice, reveal, emotional payoff.
-- Include one believable plot turn near the end. No random miracle and no preachy moral.
-- Ground the story in everyday Nepal. Keep names, ages, clothing and locations consistent.
-- Narration must sound like natural spoken Nepali, not stiff textbook Nepali. Each line max 13 words.
-- Every scene must show a different, specific action and camera composition. Avoid repeating generic mountain shots.
-- Plan the visuals as a sequence of illustrated storyboard panels, not unrelated stock-photo prompts.
-- Use recurring characters in recognizable clothing; every scene must identify who is visible and what they physically do.
-- Vary shot_type across the six scenes: wide, medium, close_up, insert, over_shoulder, reaction. Do not repeat a shot type consecutively.
-- Use prop names from simple everyday objects (letter, wallet, bill, phone, book, cup, gift, sewing).
-- Make the final line memorable and emotionally earned.
-- Avoid clichés, exaggerated poverty, fake quotes and melodrama.
+STORY DESIGN:
+- Invent a specific premise, not a generic moral or familiar sacrifice story.
+- Choose a fitting genre: quiet mystery, friendship, family misunderstanding, slice of life, gentle suspense, regret/reconciliation, community, or hopeful drama.
+- Do not default to poverty, illness, death, migration, parent sacrifice, or a child becoming successful. Use these only when the theme truly requires them.
+- Give the protagonist a concrete immediate goal, a believable obstacle, and a meaningful choice.
+- Make every beat cause the next. Plant clues before any reveal; make the reveal reframe an earlier detail.
+- A twist is optional. Never add a random secret, miracle, coincidence, or sudden rescue.
+- End with a specific image, action, or short line that lingers, not a lecture or generic slogan.
+
+RETENTION AND CINEMA:
+- Open with curiosity or tension immediately; never begin with "एकादेशमा".
+- Use exactly six beats: hook, context, complication, choice/action, reveal/consequence, emotional payoff.
+- Ground details in everyday Nepal without forcing stereotypes or random landmarks.
+- Keep names, relationships, clothing, locations, time, and props consistent.
+- Use natural spoken Nepali, not textbook translation. Each narration is one concise sentence of at most 13 words.
+- Every scene shows a new physical action that advances the story; avoid generic scenery.
+- Use all six shot types once each, in this order: close_up, wide, insert, medium, over_shoulder, reaction.
+- Use one meaningful recurring object as a visual motif.
+- Avoid clichés, exaggerated poverty, fake quotations, melodrama, and vague lines like "life changed forever".
+- No readable writing, captions, signs, or logos inside image prompts.
 
 Return ONLY valid JSON (no markdown) with these keys:
 - "title": compelling Nepali title, maximum 5 words
@@ -235,18 +283,12 @@ Return ONLY valid JSON (no markdown) with these keys:
         response = None
 
     if response is None or not response.text:
-        print(f"  WARNING: Gemini is unavailable; using the built-in fallback story: {last_error}")
+        print(f"  WARNING: Gemini unavailable; using the complete offline fallback story: {last_error}")
         fallback = copy.deepcopy(DEMO_STORY)
-        fallback["scenes"] = fallback["scenes"] + [
-            {"narration":"वर्षौँपछि उसले आमाको पुरानो चिठी फेरि पढ्यो।","visual":"Close-up of an adult son opening an old handwritten letter beside a warm window."},
-            {"narration":"त्यो दिन उसले आमालाई कहिल्यै एक्लो नछोड्ने वाचा गर्‍यो।","visual":"The grown son gently holds his mother's hands at the doorway in soft morning light."}
-        ]
-        fallback["caption"] = "कहिलेकाहीँ हाम्रो सबैभन्दा ठूलो सपना कसैको मौन त्यागभित्र लुकेको हुन्छ। तपाईंलाई कसले साथ दिएको छ?"
-        return fallback
+        fallback["generation_mode"] = "offline_fallback"
+        return validate_story(fallback)
     story = json.loads(response.text)
-    if len(story.get("scenes", [])) != 6:
-        raise ValueError("Gemini story must contain exactly 6 scenes.")
-    return story
+    return validate_story(story)
 
 
 # ------------------------------------------------------------ voice
